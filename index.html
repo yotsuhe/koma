@@ -1361,7 +1361,7 @@
       const ctx = canvas.getContext('2d');
       await page.render({ canvasContext: ctx, viewport }).promise;
       const finalCanvas = doAutoCrop ? cropWhiteMargins(canvas) : canvas;
-      return finalCanvas.toDataURL('image/jpeg', 0.92);
+      return finalCanvas.toDataURL('image/png');
     }
 
     async function parseEpubFile(file, fallbackTitle) {
@@ -1534,7 +1534,8 @@
       if (book.format === 'PDF' && state.activePdfDoc) {
         const cacheKey = `${pageNum}_${state.autoCrop ? 'crop' : 'full'}`;
         if (state.pdfCache.has(cacheKey)) return state.pdfCache.get(cacheKey);
-        const url = await renderPdfPageToDataUrl(state.activePdfDoc, pageNum, 2.0, state.autoCrop);
+        const renderScale = Math.min(2.5, Math.max(2.0, window.devicePixelRatio || 2.0));
+        const url = await renderPdfPageToDataUrl(state.activePdfDoc, pageNum, renderScale, state.autoCrop);
         state.pdfCache.set(cacheKey, url);
         return url;
       }
