@@ -161,21 +161,34 @@
       font-family: "Inter", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", sans-serif;
     }
 
-    /* Page canvas styling */
+    /* Page canvas styling — seamless borderless blend with screen */
     .manga-page-img {
       max-height: 100%;
       max-width: 100%;
       object-fit: contain;
       user-select: none;
       -webkit-user-drag: none;
-      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+      box-shadow: none;
       transition: transform 0.15s ease-out, filter 0.2s ease;
     }
+    body.theme-dark #visual-stage {
+      background-color: #141518;
+    }
+    body.theme-sepia #visual-stage {
+      background-color: #f4ecd8;
+    }
+    body.theme-light #visual-stage {
+      background-color: #ffffff;
+    }
     body.theme-dark.page-theme-on .manga-page-img {
-      filter: invert(0.92) hue-rotate(180deg) contrast(0.96);
+      filter: invert(1) hue-rotate(180deg) brightness(0.92);
+      mix-blend-mode: screen;
     }
     body.theme-sepia.page-theme-on .manga-page-img {
-      filter: sepia(0.32) brightness(0.95) contrast(0.96);
+      mix-blend-mode: multiply;
+    }
+    body.theme-light.page-theme-on .manga-page-img {
+      mix-blend-mode: multiply;
     }
     body.theme-dark #text-stage {
       background-color: #141518;
@@ -355,7 +368,7 @@
     <!-- Visual Manga / PDF Reader Stage -->
     <div id="visual-stage" class="hidden relative flex-1 w-full h-full flex items-center justify-center overflow-hidden">
       <!-- Pages Container -->
-      <div id="pages-container" class="w-full h-full flex items-center justify-center gap-1 p-2 sm:p-4 overflow-auto">
+      <div id="pages-container" class="w-full h-full flex items-center justify-center gap-0 p-0 overflow-auto">
         <!-- Canvas / Img elements rendered here -->
       </div>
 
