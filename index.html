@@ -226,12 +226,23 @@
       direction: rtl;
     }
 
-    /* Book card hover */
+    /* Book card hover & iPad long-press support */
     .book-card {
       transition: transform 0.2s ease, box-shadow 0.2s ease;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .book-card img {
+      -webkit-touch-callout: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
     }
     .book-card:hover {
       transform: translateY(-3px);
+    }
+    .book-card:active {
+      transform: scale(0.98);
     }
 
     /* Dropzone highlight */
@@ -302,19 +313,7 @@
         <div class="text-xs opacity-60" id="library-count">0冊</div>
       </div>
 
-      <!-- Drop Banner -->
-      <div id="upload-banner" class="mb-6 rounded-2xl border border-dashed border-indigo-400/40 bg-indigo-500/5 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-indigo-500/10 transition">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center shrink-0">
-            <i data-lucide="folder-plus" class="w-5 h-5"></i>
-          </div>
-          <div>
-            <p class="text-sm font-medium">PDF・EPUB・ZIP/CBZ・画像・テキスト本を読み込む</p>
-            <p class="text-xs opacity-65">タップしてファイルを選択、またはここにドラッグ＆ドロップ（ブラウザ内に自動保存）</p>
-          </div>
-        </div>
-        <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300">PDF / EPUB / ZIP / TXT</span>
-      </div>
+      <!-- Minimal bookshelf: files added via header '+' button or drag & drop anywhere -->
 
       <!-- Loading Indicator -->
       <div id="import-loading" class="hidden mb-6 rounded-2xl bg-indigo-600/15 border border-indigo-500/30 px-4 py-3 flex items-center gap-3">
@@ -520,6 +519,83 @@
     </div>
   </div>
 
+  <!-- Long-Press Book Action Menu Modal -->
+  <div id="book-action-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-[#1b1d23] text-gray-100 border border-white/15 shadow-2xl overflow-hidden">
+      <div class="p-4 flex items-center gap-3 border-b border-white/10">
+        <img id="action-book-cover" src="" alt="" class="w-12 h-16 object-cover rounded-lg border border-white/15 shrink-0" />
+        <div class="min-w-0 flex-1">
+          <h3 id="action-book-title" class="text-sm font-bold truncate">タイトル</h3>
+          <div class="flex flex-wrap items-center gap-2 mt-1 text-[11px] opacity-75">
+            <span id="action-book-format" class="px-1.5 py-0.5 rounded bg-white/10 font-mono font-semibold">PDF</span>
+            <span id="action-book-progress">1 / 1p</span>
+            <span id="action-book-bookmarks" class="text-indigo-300">しおり 0件</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-2 space-y-1 text-sm">
+        <button id="btn-action-edit" type="button" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-white/10 transition flex items-center gap-3 text-left">
+          <i data-lucide="pencil" class="w-4 h-4 text-indigo-400"></i>
+          <span>タイトル・表紙を編集</span>
+        </button>
+        <button id="btn-action-fav" type="button" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-white/10 transition flex items-center gap-3 text-left">
+          <i data-lucide="star" class="w-4 h-4 text-amber-400"></i>
+          <span id="btn-action-fav-label">お気に入りに追加</span>
+        </button>
+        <button id="btn-action-delete" type="button" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-rose-500/15 text-rose-400 transition flex items-center gap-3 text-left">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+          <span>本棚から削除</span>
+        </button>
+      </div>
+
+      <div class="p-2 border-t border-white/10">
+        <button id="btn-action-cancel" type="button" class="w-full py-2 rounded-xl bg-white/5 hover:bg-white/15 text-xs font-medium transition">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Book Modal (Title & Cover) -->
+  <div id="edit-book-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#1b1d23] text-gray-100 border border-white/15 shadow-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">本の情報を編集</h3>
+        <button id="btn-close-edit-modal" class="p-1 rounded-lg hover:bg-white/10"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <!-- Title -->
+      <div class="space-y-1.5">
+        <label for="edit-book-title" class="text-xs opacity-75 block">タイトル</label>
+        <input id="edit-book-title" type="text" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+
+      <!-- Cover Preview & Change -->
+      <div class="space-y-2">
+        <p class="text-xs opacity-75">表紙画像</p>
+        <div class="flex items-start gap-3">
+          <img id="edit-cover-preview" src="" alt="表紙プレビュー" class="w-20 h-28 object-cover rounded-lg border border-white/15 bg-black/30 shrink-0" />
+          <div class="flex-1 space-y-2">
+            <button id="btn-pick-cover-file" type="button" class="w-full px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium transition text-left flex items-center gap-2">
+              <i data-lucide="image-plus" class="w-4 h-4 text-indigo-400"></i>
+              <span>写真・画像ファイルから選ぶ</span>
+            </button>
+            <input id="edit-cover-input" type="file" accept="image/*" class="hidden" />
+
+            <div id="edit-cover-page-row" class="flex items-center gap-1.5">
+              <input id="edit-cover-page-num" type="number" min="1" value="1" class="w-16 px-2 py-1.5 rounded-lg bg-white/10 border border-white/15 text-xs text-center focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button id="btn-use-page-cover" type="button" class="flex-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs transition">ページ目を表紙にする</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-white/10">
+        <button id="btn-cancel-edit" type="button" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sm transition">キャンセル</button>
+        <button id="btn-save-edit" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition">保存する</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Delete Confirmation Modal -->
   <div id="delete-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-sm rounded-2xl bg-[#1b1d23] text-gray-100 border border-white/15 shadow-2xl p-5 space-y-4">
@@ -568,7 +644,10 @@
       writingMode: 'vertical', // 'vertical' | 'horizontal'
       fontFamily: 'mincho',    // 'mincho' | 'gothic'
       fontSize: 18,
-      pendingDeleteId: null
+      pendingDeleteId: null,
+      editingBookId: null,
+      editingCoverDataUrl: null,
+      actionMenuBookId: null
     };
 
     // ==================== Safe Storage (localStorage + IndexedDB) ====================
@@ -1058,25 +1137,15 @@
             <div class="book-card group relative rounded-2xl overflow-hidden border border-white/10 bg-white/5 flex flex-col cursor-pointer" data-open-id="${book.id}">
               <div class="relative aspect-[3/4] w-full bg-black/30 overflow-hidden">
                 <img src="${book.cover}" alt="${escapeHtml(book.title)}" class="w-full h-full object-cover" />
-                <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide bg-black/70 text-white backdrop-blur-sm">${book.format}</span>
-                <div class="absolute top-2 right-2 flex items-center gap-1">
-                  <button class="btn-fav p-1.5 rounded-lg bg-black/55 backdrop-blur-sm text-white transition" data-fav-id="${book.id}" title="お気に入り">
-                    <i data-lucide="star" class="w-3.5 h-3.5 ${favClass}"></i>
-                  </button>
-                  <button class="btn-del p-1.5 rounded-lg bg-black/55 backdrop-blur-sm text-white/75 hover:text-rose-400 transition" data-del-id="${book.id}" title="削除">
-                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                  </button>
-                </div>
                 ${book.category === 'manga' ? `
                 <div class="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
                   <div class="h-full bg-indigo-500" style="width: ${pct}%"></div>
                 </div>` : ''}
               </div>
-              <div class="p-3 flex-1 flex flex-col justify-between gap-1.5">
+              <div class="p-3 flex-1 flex flex-col justify-between gap-1">
                 <h3 class="text-xs sm:text-sm font-semibold line-clamp-2 leading-snug">${escapeHtml(book.title)}</h3>
-                <div class="flex items-center justify-between text-[11px] opacity-60">
+                <div class="flex items-center justify-between text-[11px] opacity-55">
                   <span>${progressText}</span>
-                  ${book.bookmarks && book.bookmarks.length > 0 ? `<span class="flex items-center gap-0.5 text-indigo-400"><i data-lucide="bookmark" class="w-3 h-3"></i>${book.bookmarks.length}</span>` : ''}
                 </div>
               </div>
             </div>
@@ -1086,33 +1155,65 @@
 
       if (window.lucide) window.lucide.createIcons();
 
-      // Bind card events
+      // Bind card tap (open) and long-press / right-click (action menu)
       grid.querySelectorAll('[data-open-id]').forEach((card) => {
+        const bookId = card.dataset.openId;
+        let pressTimer = null;
+        let longPressed = false;
+        let startX = 0;
+        let startY = 0;
+
+        const startPress = (x, y) => {
+          longPressed = false;
+          startX = x;
+          startY = y;
+          clearTimeout(pressTimer);
+          pressTimer = setTimeout(() => {
+            longPressed = true;
+            openBookActionMenu(bookId);
+          }, 450);
+        };
+
+        const cancelPress = () => {
+          clearTimeout(pressTimer);
+        };
+
+        card.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) {
+            startPress(e.touches[0].clientX, e.touches[0].clientY);
+          }
+        }, { passive: true });
+
+        card.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 1) {
+            const dx = Math.abs(e.touches[0].clientX - startX);
+            const dy = Math.abs(e.touches[0].clientY - startY);
+            if (dx > 10 || dy > 10) cancelPress();
+          }
+        }, { passive: true });
+
+        card.addEventListener('touchend', cancelPress, { passive: true });
+        card.addEventListener('touchcancel', cancelPress, { passive: true });
+
+        card.addEventListener('mousedown', (e) => {
+          if (e.button === 0) startPress(e.clientX, e.clientY);
+        });
+        card.addEventListener('mouseup', cancelPress);
+        card.addEventListener('mouseleave', cancelPress);
+
+        card.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          cancelPress();
+          openBookActionMenu(bookId);
+        });
+
         card.addEventListener('click', (e) => {
-          if (e.target.closest('.btn-fav') || e.target.closest('.btn-del')) return;
-          openBook(card.dataset.openId);
-        });
-      });
-
-      grid.querySelectorAll('.btn-fav').forEach((btn) => {
-        btn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const book = state.books.find((b) => b.id === btn.dataset.favId);
-          if (!book) return;
-          book.favorite = !book.favorite;
-          await idbPutBook(book);
-          renderLibrary();
-        });
-      });
-
-      grid.querySelectorAll('.btn-del').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const book = state.books.find((b) => b.id === btn.dataset.delId);
-          if (!book) return;
-          state.pendingDeleteId = book.id;
-          document.getElementById('delete-modal-desc').textContent = `「${book.title}」を本棚から削除しますか？`;
-          document.getElementById('delete-modal').classList.remove('hidden');
+          if (longPressed) {
+            e.preventDefault();
+            longPressed = false;
+            return;
+          }
+          openBook(bookId);
         });
       });
     }
@@ -1791,7 +1892,6 @@
       // File upload buttons
       const fileInput = document.getElementById('file-input');
       document.getElementById('btn-add-file').addEventListener('click', () => fileInput.click());
-      document.getElementById('upload-banner').addEventListener('click', () => fileInput.click());
       fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
 
       // Drag and drop on library
@@ -1848,6 +1948,143 @@
       document.getElementById('btn-ok-ipad-guide').addEventListener('click', () => guideModal.classList.add('hidden'));
       guideModal.addEventListener('click', (e) => {
         if (e.target === guideModal) guideModal.classList.add('hidden');
+      });
+
+      // Long-press Book Action Menu
+      const actionModal = document.getElementById('book-action-modal');
+      window.openBookActionMenu = (bookId) => {
+        const book = state.books.find((b) => b.id === bookId);
+        if (!book) return;
+        state.actionMenuBookId = book.id;
+        document.getElementById('action-book-cover').src = book.cover;
+        document.getElementById('action-book-title').textContent = book.title;
+        document.getElementById('action-book-format').textContent = book.format;
+        document.getElementById('action-book-progress').textContent =
+          book.category === 'text' ? 'テキスト本' : `${book.currentPage} / ${book.totalPages}p`;
+        const bmCount = Array.isArray(book.bookmarks) ? book.bookmarks.length : 0;
+        document.getElementById('action-book-bookmarks').textContent = `しおり ${bmCount}件`;
+        document.getElementById('btn-action-fav-label').textContent =
+          book.favorite ? 'お気に入りを解除' : 'お気に入りに追加';
+        actionModal.classList.remove('hidden');
+        if (window.lucide) window.lucide.createIcons();
+      };
+
+      const closeActionMenu = () => {
+        actionModal.classList.add('hidden');
+      };
+
+      document.getElementById('btn-action-cancel').addEventListener('click', closeActionMenu);
+      actionModal.addEventListener('click', (e) => {
+        if (e.target === actionModal) closeActionMenu();
+      });
+
+      document.getElementById('btn-action-edit').addEventListener('click', () => {
+        const id = state.actionMenuBookId;
+        closeActionMenu();
+        if (id) openEditBookModal(id);
+      });
+
+      document.getElementById('btn-action-fav').addEventListener('click', async () => {
+        const book = state.books.find((b) => b.id === state.actionMenuBookId);
+        closeActionMenu();
+        if (!book) return;
+        book.favorite = !book.favorite;
+        await idbPutBook(book);
+        renderLibrary();
+        showToast(book.favorite ? 'お気に入りに追加しました' : 'お気に入りを解除しました');
+      });
+
+      document.getElementById('btn-action-delete').addEventListener('click', () => {
+        const book = state.books.find((b) => b.id === state.actionMenuBookId);
+        closeActionMenu();
+        if (!book) return;
+        state.pendingDeleteId = book.id;
+        document.getElementById('delete-modal-desc').textContent = `「${book.title}」を本棚から削除しますか？`;
+        document.getElementById('delete-modal').classList.remove('hidden');
+      });
+
+      // Edit book modal (title & cover)
+      const editModal = document.getElementById('edit-book-modal');
+      const editCoverInput = document.getElementById('edit-cover-input');
+
+      window.openEditBookModal = (bookId) => {
+        const book = state.books.find((b) => b.id === bookId);
+        if (!book) return;
+        state.editingBookId = book.id;
+        state.editingCoverDataUrl = book.cover;
+        document.getElementById('edit-book-title').value = book.title;
+        document.getElementById('edit-cover-preview').src = book.cover;
+        const pageRow = document.getElementById('edit-cover-page-row');
+        const pageInput = document.getElementById('edit-cover-page-num');
+        if (book.category === 'manga' && book.totalPages > 1) {
+          pageRow.classList.remove('hidden');
+          pageInput.max = book.totalPages;
+          pageInput.value = Math.min(book.currentPage || 1, book.totalPages);
+        } else {
+          pageRow.classList.add('hidden');
+        }
+        editModal.classList.remove('hidden');
+        if (window.lucide) window.lucide.createIcons();
+      };
+
+      const closeEditModal = () => {
+        state.editingBookId = null;
+        state.editingCoverDataUrl = null;
+        editCoverInput.value = '';
+        editModal.classList.add('hidden');
+      };
+
+      document.getElementById('btn-close-edit-modal').addEventListener('click', closeEditModal);
+      document.getElementById('btn-cancel-edit').addEventListener('click', closeEditModal);
+      editModal.addEventListener('click', (e) => {
+        if (e.target === editModal) closeEditModal();
+      });
+
+      document.getElementById('btn-pick-cover-file').addEventListener('click', () => editCoverInput.click());
+      editCoverInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await readFileAsDataURL(file);
+          state.editingCoverDataUrl = dataUrl;
+          document.getElementById('edit-cover-preview').src = dataUrl;
+        } catch (err) {
+          showToast('画像の読み込みに失敗しました');
+        }
+      });
+
+      document.getElementById('btn-use-page-cover').addEventListener('click', async () => {
+        const book = state.books.find((b) => b.id === state.editingBookId);
+        if (!book) return;
+        const pNum = Math.max(1, Math.min(book.totalPages || 1, Number(document.getElementById('edit-cover-page-num').value) || 1));
+        try {
+          let coverUrl = '';
+          if (book.format === 'PDF' && book.pdfData && window.pdfjsLib) {
+            const pdf = await window.pdfjsLib.getDocument({ data: book.pdfData.slice(0) }).promise;
+            coverUrl = await renderPdfPageToDataUrl(pdf, pNum, 0.8, false);
+          } else if (book.pages && book.pages[pNum - 1]) {
+            coverUrl = book.pages[pNum - 1];
+          }
+          if (coverUrl) {
+            state.editingCoverDataUrl = coverUrl;
+            document.getElementById('edit-cover-preview').src = coverUrl;
+            showToast(`${pNum}ページ目をプレビューに設定しました`);
+          }
+        } catch (err) {
+          showToast('ページの取得に失敗しました');
+        }
+      });
+
+      document.getElementById('btn-save-edit').addEventListener('click', async () => {
+        const book = state.books.find((b) => b.id === state.editingBookId);
+        if (!book) return;
+        const newTitle = document.getElementById('edit-book-title').value.trim();
+        if (newTitle) book.title = newTitle;
+        if (state.editingCoverDataUrl) book.cover = state.editingCoverDataUrl;
+        await idbPutBook(book);
+        renderLibrary();
+        closeEditModal();
+        showToast('本の情報を更新しました');
       });
 
       // Delete modal
