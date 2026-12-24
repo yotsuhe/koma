@@ -486,6 +486,7 @@
           <span class="opacity-65">端末保存 (KomaReaderDB)</span>
           <span id="db-status-text" class="text-[11px] font-medium opacity-80">確認中...</span>
         </div>
+        <p id="db-error-detail" class="hidden text-[10px] text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg px-2 py-1.5 break-all"></p>
         <button type="button" data-force-reload="1" class="w-full px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition flex items-center justify-center gap-2">
           <i data-lucide="refresh-cw" class="w-4 h-4"></i>
           <span>アプリを最新版に更新</span>
@@ -1003,6 +1004,7 @@
     const STORE_NAME = 'books';
     let idbInstance = null;
     let idbOpeningPromise = null;
+    let lastIdbError = '';
     const pendingIdbOps = new Set();
 
     function loadPrefs() {
@@ -1068,16 +1070,21 @@
       }
     }
 
-    function openDBOnce() {
+    function openDBRaw(useVersion) {
       return new Promise((resolve) => {
         try {
-          if (!window.indexedDB) return resolve(null);
-          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          if (!window.indexedDB) {
+            lastIdbError = 'IndexedDB 非対応';
+            return resolve({ db: null, errorName: 'Unsupported' });
+          }
+          const req = useVersion
+            ? indexedDB.open(DB_NAME, DB_VERSION)
+            : indexedDB.open(DB_NAME);
           let settled = false;
-          const finish = (db) => {
+          const finish = (res) => {
             if (settled) return;
             settled = true;
-            resolve(db);
+            resolve(res);
           };
           req.onupgradeneeded = (e) => {
             const db = e.target.result;
@@ -1095,17 +1102,36 @@
               if (idbInstance === db) idbInstance = null;
             };
             idbInstance = db;
-            finish(db);
+            lastIdbError = '';
+            finish({ db, errorName: '' });
           };
-          req.onerror = () => finish(null);
+          req.onerror = () => {
+            const err = req.error;
+            const name = err ? err.name : 'OpenError';
+            const msg = err ? err.message : 'indexedDB.open failed';
+            lastIdbError = `${name}: ${msg}`;
+            finish({ db: null, errorName: name });
+          };
           req.onblocked = () => {
-            // Give iOS Safari a moment to finish closing the previous page's connection
-            setTimeout(() => finish(null), 1500);
+            lastIdbError = 'Blocked: 別のタブまたは前回の接続が終了待ちです';
+            setTimeout(() => finish({ db: null, errorName: 'Blocked' }), 1800);
           };
         } catch (e) {
-          resolve(null);
+          lastIdbError = e ? `${e.name}: ${e.message}` : 'openDB exception';
+          resolve({ db: null, errorName: e ? e.name : 'Exception' });
         }
       });
+    }
+
+    async function openDBOnce() {
+      const first = await openDBRaw(true);
+      if (first.db) return first.db;
+      // If existing KomaReaderDB on this device already has a higher version, open without version to preserve all data
+      if (first.errorName === 'VersionError') {
+        const fallback = await openDBRaw(false);
+        if (fallback.db) return fallback.db;
+      }
+      return null;
     }
 
     async function openDB(retries = 3) {
@@ -1140,16 +1166,59 @@
       return await openDB(3);
     }
 
+    async function idbCountBooks() {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const db = await ensureDB();
+        if (!db) continue;
+        const result = await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const req = tx.objectStore(STORE_NAME).count();
+            req.onsuccess = () => resolve({ ok: true, count: req.result || 0 });
+            req.onerror = () => {
+              const err = req.error || tx.error;
+              lastIdbError = err ? `${err.name}: ${err.message}` : 'count error';
+              resolve({ ok: false, count: 0 });
+            };
+            tx.onabort = () => {
+              const err = tx.error || req.error;
+              lastIdbError = err ? `${err.name}: ${err.message}` : 'count aborted';
+              resolve({ ok: false, count: 0 });
+            };
+          } catch (e) {
+            lastIdbError = e ? `${e.name}: ${e.message}` : 'count exception';
+            resolve({ ok: false, count: 0 });
+          }
+        });
+        if (result.ok) {
+          lastIdbError = '';
+          return result;
+        }
+        resetIdbConnection();
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      return { ok: false, count: 0 };
+    }
+
     async function refreshDbStatusUI() {
       const el = document.getElementById('db-status-text');
+      const errEl = document.getElementById('db-error-detail');
       if (!el) return;
-      const res = await idbGetAllBooks();
+      const res = await idbCountBooks();
       if (res.ok) {
-        el.textContent = `${res.books.length}冊 保存済`;
+        el.textContent = `${res.count}冊 保存済`;
         el.className = 'text-[11px] font-medium text-emerald-400';
+        if (errEl) {
+          errEl.textContent = '';
+          errEl.classList.add('hidden');
+        }
       } else {
         el.textContent = '接続エラー';
         el.className = 'text-[11px] font-medium text-rose-400';
+        if (errEl) {
+          errEl.textContent = `詳細: ${lastIdbError || 'IndexedDB に接続できません'}`;
+          errEl.classList.remove('hidden');
+        }
       }
     }
 
@@ -1236,26 +1305,77 @@
       return trackIdbOp(op);
     }
 
+    async function idbGetBookByKey(db, key) {
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const req = tx.objectStore(STORE_NAME).get(key);
+          req.onsuccess = () => resolve({ ok: true, book: req.result || null });
+          req.onerror = () => {
+            const err = req.error || tx.error;
+            lastIdbError = err ? `${err.name}: ${err.message}` : 'get error';
+            resolve({ ok: false, book: null });
+          };
+          tx.onabort = () => {
+            const err = tx.error || req.error;
+            lastIdbError = err ? `${err.name}: ${err.message}` : 'get aborted';
+            resolve({ ok: false, book: null });
+          };
+        } catch (e) {
+          lastIdbError = e ? `${e.name}: ${e.message}` : 'get exception';
+          resolve({ ok: false, book: null });
+        }
+      });
+    }
+
+    // Read books one key at a time to avoid iPadOS WebKit IPC message size limits on store.getAll()
     async function idbGetAllBooks() {
       for (let attempt = 0; attempt < 2; attempt++) {
         const db = await ensureDB();
         if (!db) continue;
-        const result = await new Promise((resolve) => {
+
+        const keysRes = await new Promise((resolve) => {
           try {
             const tx = db.transaction(STORE_NAME, 'readonly');
-            const req = tx.objectStore(STORE_NAME).getAll();
-            req.onsuccess = () => resolve({ ok: true, books: req.result || [] });
-            req.onerror = () => resolve({ ok: false, books: [] });
-            tx.onabort = () => resolve({ ok: false, books: [] });
+            const req = tx.objectStore(STORE_NAME).getAllKeys();
+            req.onsuccess = () => resolve({ ok: true, keys: req.result || [] });
+            req.onerror = () => {
+              const err = req.error || tx.error;
+              lastIdbError = err ? `${err.name}: ${err.message}` : 'getAllKeys error';
+              resolve({ ok: false, keys: [] });
+            };
+            tx.onabort = () => {
+              const err = tx.error || req.error;
+              lastIdbError = err ? `${err.name}: ${err.message}` : 'getAllKeys aborted';
+              resolve({ ok: false, keys: [] });
+            };
           } catch (e) {
-            resolve({ ok: false, books: [] });
+            lastIdbError = e ? `${e.name}: ${e.message}` : 'getAllKeys exception';
+            resolve({ ok: false, keys: [] });
           }
         });
-        if (result.ok) return result;
+
+        if (keysRes.ok) {
+          const books = [];
+          let allOk = true;
+          for (const key of keysRes.keys) {
+            const itemRes = await idbGetBookByKey(db, key);
+            if (!itemRes.ok) {
+              allOk = false;
+              break;
+            }
+            if (itemRes.book) books.push(itemRes.book);
+          }
+          if (allOk) {
+            lastIdbError = '';
+            return { ok: true, books };
+          }
+        }
+
         resetIdbConnection();
         await new Promise((r) => setTimeout(r, 150));
       }
-      return { ok: false, books: [] };
+      return { ok: false, books: [], error: lastIdbError };
     }
 
     // ==================== Programmatic Sample Manga & Novel ====================

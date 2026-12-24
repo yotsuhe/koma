@@ -1,4 +1,4 @@
-const CACHE_NAME = 'koma-offline-v4';
+const CACHE_NAME = 'koma-offline-v5';
 
 const RELATIVE_PRECACHE_ASSETS = [
   '',
