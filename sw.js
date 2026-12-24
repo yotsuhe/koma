@@ -1,4 +1,4 @@
-const CACHE_NAME = 'koma-offline-v2';
+const CACHE_NAME = 'koma-offline-v3';
 
 const RELATIVE_PRECACHE_ASSETS = [
   '',
@@ -97,7 +97,8 @@ self.addEventListener('fetch', (event) => {
         const rootUrl = scopeUrl('');
         const indexUrl = scopeUrl('index.html');
         try {
-          const networkRes = await fetchWithTimeout(request, 3500);
+          const freshReq = new Request(request.url, { cache: 'reload', credentials: 'same-origin' });
+          const networkRes = await fetchWithTimeout(freshReq, 3500);
           if (networkRes && networkRes.ok) {
             await cache.put(indexUrl, networkRes.clone());
             await cache.put(rootUrl, networkRes.clone());

@@ -436,6 +436,9 @@
 
         <!-- Actions -->
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button id="btn-lib-reload" type="button" data-force-reload="1" title="最新版に更新（リロード）" class="p-2 rounded-xl hover:bg-white/10 transition" aria-label="最新版に更新">
+            <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+          </button>
           <button id="btn-theme-cycle" title="テーマ切替" class="p-2 rounded-xl hover:bg-white/10 transition" aria-label="テーマ切替">
             <i data-lucide="sun-moon" class="w-5 h-5"></i>
           </button>
@@ -481,10 +484,10 @@
         </div>
         <button type="button" data-force-reload="1" class="w-full px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition flex items-center justify-center gap-2">
           <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-          <span>アプリを最新版に更新（強制リロード）</span>
+          <span>アプリを最新版に更新</span>
         </button>
         <p class="text-[11px] opacity-60 leading-relaxed">
-          一度開くとアプリ本体もキャッシュされ、機内モード等の完全オフライン環境でも起動・閲覧できます。更新しても本棚のデータやしおりは消えません。
+          ホーム画面アイコンを作り直さずに最新版へ更新（再読み込み）します。IndexedDB の本棚データやしおりは一切消えません。
         </p>
       </div>
     </div>
@@ -735,13 +738,13 @@
         <input id="chk-cover-single" type="checkbox" checked class="w-4 h-4 accent-indigo-500 rounded cursor-pointer" />
       </div>
 
-      <!-- App Update / Force Reload -->
+      <!-- App Update / Reload -->
       <div class="pt-3 border-t border-white/10 space-y-1.5">
         <button type="button" data-force-reload="1" class="w-full px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition flex items-center justify-center gap-1.5">
           <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-          <span>アプリを最新版に更新（強制リロード）</span>
+          <span>アプリを最新版に更新</span>
         </button>
-        <p class="text-[10px] opacity-60">キャッシュを無視して最新版を再読込（本・しおりは保持）</p>
+        <p class="text-[10px] opacity-60">再読み込みで最新版へ更新（IndexedDB の本・しおりは保持）</p>
       </div>
 
       <!-- Tap Zone Guide -->
@@ -3624,53 +3627,21 @@
         return rawPath + '/';
       }
 
-      function buildReloadTargetUrl(withCacheBust = true) {
-        const basePath = getAppBasePath();
-        const params = new URLSearchParams(window.location.search || '');
-        params.delete('_koma_reload');
-        if (withCacheBust) {
-          params.set('_koma_reload', String(Date.now()));
-        }
-        const qs = params.toString();
-        const hash = window.location.hash || '';
-        return `${window.location.origin}${basePath}${qs ? `?${qs}` : ''}${hash}`;
-      }
-
-      async function forceReloadApp() {
-        if (window.location.protocol === 'file:') {
-          window.location.reload();
-          return;
-        }
+      // Reload app in-place via location.reload() only (never touches IndexedDB / KomaReaderDB)
+      function reloadApp() {
         if (!navigator.onLine) {
-          showToast('オフライン中のため更新できません（現在のキャッシュで動作中）');
+          showToast('オフライン中のため更新できません（保存済みの本はそのまま読めます）');
           return;
         }
-        showToast('最新版を取得しています...');
-        try {
-          if ('serviceWorker' in navigator) {
-            const regs = await navigator.serviceWorker.getRegistrations();
-            await Promise.all(regs.map((r) => r.unregister()));
-          }
-        } catch (e) {}
-        try {
-          if (window.caches && typeof window.caches.keys === 'function') {
-            const keys = await window.caches.keys();
-            await Promise.all(keys.map((k) => window.caches.delete(k)));
-          }
-        } catch (e) {}
-
-        const targetUrl = buildReloadTargetUrl(true);
-        try {
-          await fetch(targetUrl, { cache: 'reload', credentials: 'same-origin' });
-        } catch (e) {}
-        window.location.replace(targetUrl);
+        showToast('最新版へ更新しています...');
+        window.location.reload();
       }
 
       document.querySelectorAll('[data-force-reload]').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (libSettingsPop) libSettingsPop.classList.add('hidden');
           settingsPop.classList.add('hidden');
-          forceReloadApp();
+          reloadApp();
         });
       });
 
@@ -3788,19 +3759,6 @@
       if (typeof window.setupOfflineSupport === 'function') {
         window.setupOfflineSupport();
       }
-
-      // Clean up cache-busting query param after force reload (preserving location.pathname subpath like /koma/)
-      try {
-        const params = new URLSearchParams(window.location.search || '');
-        if (params.has('_koma_reload')) {
-          params.delete('_koma_reload');
-          const qs = params.toString();
-          const basePath = (window.location.pathname || '/');
-          const cleanUrl = `${basePath}${qs ? `?${qs}` : ''}${window.location.hash || ''}`;
-          window.history.replaceState(null, '', cleanUrl);
-          showToast('アプリを最新版に更新しました');
-        }
-      } catch (e) {}
     }
 
     window.addEventListener('DOMContentLoaded', init);
