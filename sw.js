@@ -1,29 +1,35 @@
-const CACHE_NAME = 'koma-offline-v1';
+const CACHE_NAME = 'koma-offline-v2';
 
-const PRECACHE_ASSETS = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './icon.svg',
-  './icon-192.png',
-  './icon-512.png',
-  './vendor/tailwindcss.js',
-  './vendor/lucide.min.js',
-  './vendor/pdf.min.js',
-  './vendor/pdf.worker.min.js',
-  './vendor/jszip.min.js'
+const RELATIVE_PRECACHE_ASSETS = [
+  '',
+  'index.html',
+  'manifest.webmanifest',
+  'icon.svg',
+  'icon-192.png',
+  'icon-512.png',
+  'vendor/tailwindcss.js',
+  'vendor/lucide.min.js',
+  'vendor/pdf.min.js',
+  'vendor/pdf.worker.min.js',
+  'vendor/jszip.min.js'
 ];
+
+function scopeUrl(relPath = '') {
+  const base = (self.registration && self.registration.scope) || new URL('./', self.location.href).href;
+  return new URL(relPath, base).href;
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
       await Promise.all(
-        PRECACHE_ASSETS.map(async (assetUrl) => {
-          const req = new Request(assetUrl, { cache: 'reload' });
+        RELATIVE_PRECACHE_ASSETS.map(async (rel) => {
+          const fullUrl = scopeUrl(rel);
+          const req = new Request(fullUrl, { cache: 'reload' });
           const res = await fetch(req);
           if (res && res.ok) {
-            await cache.put(assetUrl, res.clone());
+            await cache.put(fullUrl, res.clone());
           }
         })
       );
@@ -74,10 +80,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  const scopePathname = new URL(scopeUrl('')).pathname;
+  const trimmedScope = scopePathname.length > 1 ? scopePathname.replace(/\/$/, '') : scopePathname;
   const isNavigation =
     request.mode === 'navigate' ||
-    url.pathname.endsWith('/') ||
-    url.pathname.endsWith('/index.html');
+    url.pathname === scopePathname ||
+    url.pathname === trimmedScope ||
+    url.pathname === `${scopePathname}index.html`;
 
   if (isNavigation) {
     // Network-first for HTML so online updates arrive immediately,
@@ -85,19 +94,21 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
+        const rootUrl = scopeUrl('');
+        const indexUrl = scopeUrl('index.html');
         try {
           const networkRes = await fetchWithTimeout(request, 3500);
           if (networkRes && networkRes.ok) {
-            await cache.put('./index.html', networkRes.clone());
-            await cache.put('./', networkRes.clone());
+            await cache.put(indexUrl, networkRes.clone());
+            await cache.put(rootUrl, networkRes.clone());
             return networkRes;
           }
         } catch (err) {
           // Offline or timed out -> serve cached app shell
         }
         const cached =
-          (await cache.match('./index.html', { ignoreSearch: true })) ||
-          (await cache.match('./', { ignoreSearch: true })) ||
+          (await cache.match(indexUrl, { ignoreSearch: true })) ||
+          (await cache.match(rootUrl, { ignoreSearch: true })) ||
           (await cache.match(request, { ignoreSearch: true }));
         if (cached) return cached;
         return new Response('オフラインキャッシュが見つかりません。オンライン時に一度開いてください。', {

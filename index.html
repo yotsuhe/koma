@@ -3612,7 +3612,35 @@
         });
       }
 
+      function getAppBasePath() {
+        const rawPath = window.location.pathname || '/';
+        if (rawPath.endsWith('/')) return rawPath;
+        if (rawPath.endsWith('/index.html')) {
+          return rawPath.slice(0, -'index.html'.length);
+        }
+        if (/\.[a-z0-9]+$/i.test(rawPath)) {
+          return rawPath.slice(0, rawPath.lastIndexOf('/') + 1) || '/';
+        }
+        return rawPath + '/';
+      }
+
+      function buildReloadTargetUrl(withCacheBust = true) {
+        const basePath = getAppBasePath();
+        const params = new URLSearchParams(window.location.search || '');
+        params.delete('_koma_reload');
+        if (withCacheBust) {
+          params.set('_koma_reload', String(Date.now()));
+        }
+        const qs = params.toString();
+        const hash = window.location.hash || '';
+        return `${window.location.origin}${basePath}${qs ? `?${qs}` : ''}${hash}`;
+      }
+
       async function forceReloadApp() {
+        if (window.location.protocol === 'file:') {
+          window.location.reload();
+          return;
+        }
         if (!navigator.onLine) {
           showToast('オフライン中のため更新できません（現在のキャッシュで動作中）');
           return;
@@ -3631,12 +3659,11 @@
           }
         } catch (e) {}
 
-        const url = new URL(window.location.href);
-        url.searchParams.set('_koma_reload', String(Date.now()));
+        const targetUrl = buildReloadTargetUrl(true);
         try {
-          await fetch(url.toString(), { cache: 'reload', credentials: 'same-origin' });
+          await fetch(targetUrl, { cache: 'reload', credentials: 'same-origin' });
         } catch (e) {}
-        window.location.replace(url.toString());
+        window.location.replace(targetUrl);
       }
 
       document.querySelectorAll('[data-force-reload]').forEach((btn) => {
@@ -3694,7 +3721,8 @@
           return;
         }
         try {
-          const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+          const basePath = getAppBasePath();
+          const reg = await navigator.serviceWorker.register(`${basePath}sw.js`, { scope: basePath });
           const checkReady = () => {
             if (reg.active || navigator.serviceWorker.controller) {
               updateOfflineUI(true);
@@ -3761,12 +3789,14 @@
         window.setupOfflineSupport();
       }
 
-      // Clean up cache-busting query param after force reload and show confirmation
+      // Clean up cache-busting query param after force reload (preserving location.pathname subpath like /koma/)
       try {
-        const currentUrl = new URL(window.location.href);
-        if (currentUrl.searchParams.has('_koma_reload')) {
-          currentUrl.searchParams.delete('_koma_reload');
-          const cleanUrl = currentUrl.pathname + (currentUrl.search || '') + (currentUrl.hash || '');
+        const params = new URLSearchParams(window.location.search || '');
+        if (params.has('_koma_reload')) {
+          params.delete('_koma_reload');
+          const qs = params.toString();
+          const basePath = (window.location.pathname || '/');
+          const cleanUrl = `${basePath}${qs ? `?${qs}` : ''}${window.location.hash || ''}`;
           window.history.replaceState(null, '', cleanUrl);
           showToast('アプリを最新版に更新しました');
         }
