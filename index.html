@@ -244,6 +244,147 @@
     .book-card:active {
       transform: scale(0.98);
     }
+    .book-card.is-dragging {
+      opacity: 0.45;
+      transform: scale(0.96);
+    }
+    .book-card.drag-over-target {
+      outline: 2px solid #6366f1;
+      outline-offset: 2px;
+      transform: scale(1.02);
+    }
+    .reorder-handle {
+      touch-action: none;
+      cursor: grab;
+    }
+    .reorder-handle:active {
+      cursor: grabbing;
+    }
+
+    /* Stacked series cover effect (ebookjapan-inspired) */
+    .series-stack-stage {
+      position: relative;
+      padding: 0 10px 10px 0;
+    }
+    .series-stack-stage.stack-depth-2 {
+      padding: 0 6px 6px 0;
+    }
+    .series-stack-layer {
+      position: absolute;
+      border-radius: 0.65rem;
+      overflow: hidden;
+      pointer-events: none;
+      transition: transform 0.2s ease;
+    }
+    .series-stack-layer-back {
+      top: 9px;
+      left: 9px;
+      right: 1px;
+      bottom: 1px;
+      z-index: 1;
+    }
+    .series-stack-layer-mid {
+      top: 5px;
+      left: 5px;
+      right: 5px;
+      bottom: 5px;
+      z-index: 2;
+    }
+    .series-stack-stage.stack-depth-2 .series-stack-layer-mid {
+      top: 5px;
+      left: 5px;
+      right: 1px;
+      bottom: 1px;
+    }
+    .series-stack-front {
+      position: relative;
+      z-index: 3;
+      border-radius: 0.65rem;
+      overflow: hidden;
+    }
+    .book-card.is-series:hover .series-stack-layer-mid {
+      transform: translate(1.5px, 1.5px);
+    }
+    .book-card.is-series:hover .series-stack-layer-back {
+      transform: translate(3px, 3px);
+    }
+
+    /* Theme-aware surfaces, stack edges, and controls */
+    body.theme-dark .series-stack-layer {
+      background: #23262f;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+    }
+    body.theme-dark .series-stack-front {
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+    }
+    body.theme-light .series-stack-layer {
+      background: #ffffff;
+      border: 1px solid rgba(0, 0, 0, 0.16);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    }
+    body.theme-light .series-stack-front {
+      border: 1px solid rgba(0, 0, 0, 0.16);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+    }
+    body.theme-sepia .series-stack-layer {
+      background: #fbf6e9;
+      border: 1px solid rgba(61, 50, 36, 0.22);
+      box-shadow: 0 2px 6px rgba(61, 50, 36, 0.12);
+    }
+    body.theme-sepia .series-stack-front {
+      border: 1px solid rgba(61, 50, 36, 0.22);
+      box-shadow: 0 3px 10px rgba(61, 50, 36, 0.16);
+    }
+
+    body.theme-dark .lib-control {
+      background-color: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.12);
+      color: #f3f4f6;
+    }
+    body.theme-dark .lib-control option {
+      background-color: #1b1d23;
+      color: #f3f4f6;
+    }
+    body.theme-light .lib-control {
+      background-color: rgba(0, 0, 0, 0.05);
+      border-color: rgba(0, 0, 0, 0.12);
+      color: #1c1917;
+    }
+    body.theme-light .lib-control option {
+      background-color: #ffffff;
+      color: #1c1917;
+    }
+    body.theme-sepia .lib-control {
+      background-color: rgba(61, 50, 36, 0.08);
+      border-color: rgba(61, 50, 36, 0.18);
+      color: #3d3224;
+    }
+    body.theme-sepia .lib-control option {
+      background-color: #f4ecd8;
+      color: #3d3224;
+    }
+    body.theme-light .book-card {
+      border-color: rgba(0, 0, 0, 0.1);
+      background-color: rgba(255, 255, 255, 0.78);
+    }
+    body.theme-sepia .book-card {
+      border-color: rgba(61, 50, 36, 0.16);
+      background-color: rgba(255, 250, 238, 0.68);
+    }
+    body.theme-dark .series-count-pill {
+      background-color: rgba(255, 255, 255, 0.12);
+      color: #f3f4f6;
+    }
+    body.theme-light .series-count-pill {
+      background-color: rgba(0, 0, 0, 0.07);
+      color: #374151;
+    }
+    body.theme-sepia .series-count-pill {
+      background-color: rgba(61, 50, 36, 0.12);
+      color: #3d3224;
+    }
 
     /* Dropzone highlight */
     .drop-active {
@@ -302,15 +443,88 @@
 
     <!-- Main Library Content -->
     <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6" id="library-dropzone">
-      <!-- Filter Tabs & Stats -->
-      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <div class="flex items-center gap-1.5 p-1 rounded-xl bg-white/5 border border-white/10" id="filter-tabs">
-          <button data-filter="all" class="filter-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-indigo-600 text-white transition">すべて</button>
-          <button data-filter="manga" class="filter-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium opacity-70 hover:opacity-100 transition">漫画 / PDF</button>
-          <button data-filter="text" class="filter-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium opacity-70 hover:opacity-100 transition">テキスト本</button>
-          <button data-filter="favorite" class="filter-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium opacity-70 hover:opacity-100 transition">お気に入り</button>
+      <!-- Series Drill-Down Header (shown when viewing inside a series) -->
+      <div id="series-header-bar" class="hidden mb-5 rounded-2xl lib-control border px-3.5 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button id="btn-series-back" type="button" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600/15 hover:bg-indigo-600/25 text-indigo-400 text-xs sm:text-sm font-medium transition shrink-0">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            <span>本棚へ</span>
+          </button>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 id="series-view-title" class="text-sm sm:text-base font-bold truncate">シリーズ名</h2>
+              <span id="series-view-count" class="series-count-pill px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">0冊</span>
+            </div>
+          </div>
         </div>
-        <div class="text-xs opacity-60" id="library-count">0冊</div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="series-sort-select" aria-label="シリーズ内の並び替え" class="lib-control border rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+            <option value="vol_asc">1巻から</option>
+            <option value="vol_desc">最新巻から</option>
+            <option value="added_desc">ダウンロード順（新しい順）</option>
+            <option value="added_asc">ダウンロード順（古い順）</option>
+            <option value="custom">カスタム順</option>
+          </select>
+          <button id="btn-toggle-series-reorder" type="button" class="hidden flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium lib-control border hover:opacity-90 transition">
+            <i data-lucide="arrow-up-down" class="w-3.5 h-3.5"></i>
+            <span id="btn-series-reorder-label">順序を編集</span>
+          </button>
+          <button id="btn-series-manage" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium lib-control border hover:opacity-90 transition" title="シリーズ設定">
+            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">管理</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Filter Tabs, Sort & Series Controls -->
+      <div id="library-toolbar" class="space-y-3 mb-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-1.5 p-1 rounded-xl lib-control border" id="filter-tabs">
+            <button data-filter="all" class="filter-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-indigo-600 text-white transition">すべて</button>
+            <button data-filter="manga" class="filter-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium opacity-70 hover:opacity-100 transition">漫画 / PDF</button>
+            <button data-filter="text" class="filter-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium opacity-70 hover:opacity-100 transition">テキスト本</button>
+            <button data-filter="favorite" class="filter-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium opacity-70 hover:opacity-100 transition">お気に入り</button>
+          </div>
+          <div class="text-xs opacity-65 font-medium" id="library-count">0冊</div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Sort Dropdown -->
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="arrow-down-wide-narrow" class="w-4 h-4 opacity-60 shrink-0"></i>
+              <select id="sort-select" aria-label="本の並び替え" class="lib-control border rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                <option value="recent">最近読んだ順</option>
+                <option value="added_desc">ダウンロード順（新しい順）</option>
+                <option value="added_asc">ダウンロード順（古い順）</option>
+                <option value="title_asc">タイトル順（昇順）</option>
+                <option value="title_desc">タイトル順（降順）</option>
+                <option value="custom">カスタム順</option>
+              </select>
+            </div>
+
+            <!-- Reorder Mode Toggle (shown in Custom sort) -->
+            <button id="btn-toggle-reorder" type="button" class="hidden flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium lib-control border hover:opacity-90 transition">
+              <i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i>
+              <span id="btn-reorder-label">順序を編集</span>
+            </button>
+          </div>
+
+          <!-- Group Series Toggle -->
+          <button id="btn-toggle-group-series" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-indigo-600 text-white transition" title="同じシリーズの本を重ねて表示">
+            <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+            <span id="btn-group-series-label">シリーズまとめ: ON</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Reorder Mode Banner -->
+      <div id="reorder-banner" class="hidden mb-5 rounded-2xl bg-indigo-600/15 border border-indigo-500/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-xs sm:text-sm font-medium">
+          <i data-lucide="move" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+          <span>並び替え中：カードをドラッグ、または「← / →」ボタンで順序を変更できます</span>
+        </div>
+        <button id="btn-done-reorder" type="button" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition shrink-0">完了</button>
       </div>
 
       <!-- Minimal bookshelf: files added via header '+' button or drag & drop anywhere -->
@@ -537,7 +751,7 @@
       <div class="p-2 space-y-1 text-sm">
         <button id="btn-action-edit" type="button" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-white/10 transition flex items-center gap-3 text-left">
           <i data-lucide="pencil" class="w-4 h-4 text-indigo-400"></i>
-          <span>タイトル・表紙を編集</span>
+          <span>タイトル・シリーズ・表紙を編集</span>
         </button>
         <button id="btn-action-fav" type="button" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-white/10 transition flex items-center gap-3 text-left">
           <i data-lucide="star" class="w-4 h-4 text-amber-400"></i>
@@ -569,6 +783,25 @@
         <input id="edit-book-title" type="text" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
       </div>
 
+      <!-- Series & Volume -->
+      <div class="space-y-2">
+        <div class="grid grid-cols-3 gap-2">
+          <div class="col-span-2 space-y-1">
+            <label for="edit-book-series" class="text-xs opacity-75 block">シリーズ名（同じ名前で重ねて表示）</label>
+            <input id="edit-book-series" type="text" list="series-suggestions" placeholder="空欄でタイトルから自動判定" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <datalist id="series-suggestions"></datalist>
+          </div>
+          <div class="space-y-1">
+            <label for="edit-book-volume" class="text-xs opacity-75 block">巻数</label>
+            <input id="edit-book-volume" type="number" step="0.5" min="0" placeholder="自動" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs opacity-80 cursor-pointer select-none">
+          <input id="edit-book-no-series" type="checkbox" class="w-4 h-4 accent-indigo-500 rounded cursor-pointer" />
+          <span>この本はシリーズにまとめない（単独表示）</span>
+        </label>
+      </div>
+
       <!-- Cover Preview & Change -->
       <div class="space-y-2">
         <p class="text-xs opacity-75">表紙画像</p>
@@ -592,6 +825,48 @@
       <div class="flex justify-end gap-2 pt-2 border-t border-white/10">
         <button id="btn-cancel-edit" type="button" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sm transition">キャンセル</button>
         <button id="btn-save-edit" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Series Action & Rename Modal -->
+  <div id="series-action-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-[#1b1d23] text-gray-100 border border-white/15 shadow-2xl overflow-hidden">
+      <div class="p-4 flex items-center gap-3 border-b border-white/10">
+        <img id="series-modal-cover" src="" alt="" class="w-12 h-16 object-cover rounded-lg border border-white/15 shrink-0" />
+        <div class="min-w-0 flex-1">
+          <h3 id="series-modal-title" class="text-sm font-bold truncate">シリーズ名</h3>
+          <p id="series-modal-count" class="text-xs opacity-70 mt-1">全0冊</p>
+        </div>
+      </div>
+
+      <div class="p-4 space-y-3 border-b border-white/10">
+        <div class="space-y-1.5">
+          <label for="series-rename-input" class="text-xs opacity-75 block">シリーズ名を一括変更</label>
+          <div class="flex gap-2">
+            <input id="series-rename-input" type="text" class="flex-1 px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button id="btn-series-rename-save" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition shrink-0">変更</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-2 space-y-1 text-sm">
+        <button id="btn-series-action-open" type="button" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-white/10 transition flex items-center gap-3 text-left">
+          <i data-lucide="folder-open" class="w-4 h-4 text-indigo-400"></i>
+          <span>シリーズ内の本を見る</span>
+        </button>
+        <button id="btn-series-action-fav" type="button" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-white/10 transition flex items-center gap-3 text-left">
+          <i data-lucide="star" class="w-4 h-4 text-amber-400"></i>
+          <span id="btn-series-fav-label">すべてお気に入りに追加</span>
+        </button>
+        <button id="btn-series-action-ungroup" type="button" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-rose-500/15 text-rose-400 transition flex items-center gap-3 text-left">
+          <i data-lucide="ungroup" class="w-4 h-4"></i>
+          <span>シリーズまとめを解除（個別表示）</span>
+        </button>
+      </div>
+
+      <div class="p-2 border-t border-white/10">
+        <button id="btn-series-action-close" type="button" class="w-full py-2 rounded-xl bg-white/5 hover:bg-white/15 text-xs font-medium transition">閉じる</button>
       </div>
     </div>
   </div>
@@ -625,6 +900,14 @@
       books: [],
       filter: 'all',
       search: '',
+      groupSeries: true,
+      sortBy: 'recent',        // 'recent' | 'added_desc' | 'added_asc' | 'title_asc' | 'title_desc' | 'custom'
+      seriesSortBy: 'vol_asc', // 'vol_asc' | 'vol_desc' | 'added_desc' | 'added_asc' | 'custom'
+      activeSeriesKey: null,
+      reorderMode: false,
+      customShelfOrder: [],    // array of shelf item keys ('series:<name>' or 'book:<id>')
+      draggingItemKey: null,
+      actionMenuSeriesKey: null,
       theme: 'dark', // 'dark' | 'sepia' | 'light'
       pageThemeSync: true,
       autoCrop: true,
@@ -670,6 +953,10 @@
           if (prefs.writingMode) state.writingMode = prefs.writingMode;
           if (prefs.fontFamily) state.fontFamily = prefs.fontFamily;
           if (prefs.fontSize) state.fontSize = prefs.fontSize;
+          if (typeof prefs.groupSeries === 'boolean') state.groupSeries = prefs.groupSeries;
+          if (prefs.sortBy) state.sortBy = prefs.sortBy;
+          if (prefs.seriesSortBy) state.seriesSortBy = prefs.seriesSortBy;
+          if (Array.isArray(prefs.customShelfOrder)) state.customShelfOrder = prefs.customShelfOrder;
         }
       } catch (e) {
         // Fallback silently in restricted sandboxes
@@ -687,7 +974,11 @@
           coverSingle: state.coverSingle,
           writingMode: state.writingMode,
           fontFamily: state.fontFamily,
-          fontSize: state.fontSize
+          fontSize: state.fontSize,
+          groupSeries: state.groupSeries,
+          sortBy: state.sortBy,
+          seriesSortBy: state.seriesSortBy,
+          customShelfOrder: state.customShelfOrder
         }));
       } catch (e) {}
     }
@@ -757,7 +1048,7 @@
     }
 
     // ==================== Programmatic Sample Manga & Novel ====================
-    function createSampleMangaPageDataUrl(pageIndex) {
+    function createSampleMangaPageDataUrl(pageIndex, volNum = 1) {
       const canvas = document.createElement('canvas');
       canvas.width = 760;
       canvas.height = 1080;
@@ -776,11 +1067,17 @@
         ctx.fillStyle = '#141622';
         ctx.fillRect(36, 36, 688, 1008);
 
-        // Starry sky gradient
+        // Starry sky gradient (distinct palette per sample volume)
         const grad = ctx.createLinearGradient(0, 36, 0, 1044);
-        grad.addColorStop(0, '#0f172a');
-        grad.addColorStop(0.55, '#1e293b');
-        grad.addColorStop(1, '#312e81');
+        if (volNum === 2) {
+          grad.addColorStop(0, '#1e1b4b');
+          grad.addColorStop(0.55, '#4c1d95');
+          grad.addColorStop(1, '#9d174d');
+        } else {
+          grad.addColorStop(0, '#0f172a');
+          grad.addColorStop(0.55, '#1e293b');
+          grad.addColorStop(1, '#312e81');
+        }
         ctx.fillStyle = grad;
         ctx.fillRect(36, 36, 688, 1008);
 
@@ -806,11 +1103,11 @@
         ctx.stroke();
 
         // Crescent Moon
-        ctx.fillStyle = '#fde68a';
+        ctx.fillStyle = volNum === 2 ? '#fbcfe8' : '#fde68a';
         ctx.beginPath();
         ctx.arc(540, 360, 62, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#1e293b';
+        ctx.fillStyle = volNum === 2 ? '#4c1d95' : '#1e293b';
         ctx.beginPath();
         ctx.arc(562, 345, 56, 0, Math.PI * 2);
         ctx.fill();
@@ -825,14 +1122,21 @@
         ctx.closePath();
         ctx.fill();
 
+        // Volume Badge
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.fillRect(100, 455, 118, 46);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 26px sans-serif';
+        ctx.fillText(`第 ${volNum} 巻`, 122, 488);
+
         // Title Typography
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 58px "Hiragino Mincho ProN", serif';
-        ctx.fillText('星降る夜のノート', 100, 560);
+        ctx.fillText('星降る夜のノート', 100, 565);
 
         ctx.fillStyle = '#c7d2fe';
         ctx.font = '24px sans-serif';
-        ctx.fillText('SAMPLE MANGA — 右綴じ・見開きテスト用', 100, 620);
+        ctx.fillText(`SAMPLE MANGA Vol.${volNum} — 右綴じ・見開きテスト用`, 100, 625);
 
         ctx.fillStyle = '#94a3b8';
         ctx.font = '20px sans-serif';
@@ -1000,19 +1304,35 @@
     }
 
     function buildSampleBooks() {
-      const mangaPages = [];
+      const mangaPages1 = [];
+      const mangaPages2 = [];
       for (let i = 0; i < 6; i++) {
-        mangaPages.push(createSampleMangaPageDataUrl(i));
+        mangaPages1.push(createSampleMangaPageDataUrl(i, 1));
+        mangaPages2.push(createSampleMangaPageDataUrl(i, 2));
       }
 
-      const sampleManga = {
+      const sampleManga1 = {
         id: 'sample-manga-01',
-        title: '星降る夜のノート（サンプル漫画）',
+        title: '星降る夜のノート 第1巻',
         category: 'manga',
         format: 'DEMO',
-        cover: mangaPages[0],
-        pages: mangaPages,
-        totalPages: mangaPages.length,
+        cover: mangaPages1[0],
+        pages: mangaPages1,
+        totalPages: mangaPages1.length,
+        currentPage: 1,
+        bookmarks: [],
+        favorite: true,
+        addedAt: Date.now() - 3000
+      };
+
+      const sampleManga2 = {
+        id: 'sample-manga-02',
+        title: '星降る夜のノート 第2巻',
+        category: 'manga',
+        format: 'DEMO',
+        cover: mangaPages2[0],
+        pages: mangaPages2,
+        totalPages: mangaPages2.length,
         currentPage: 1,
         bookmarks: [],
         favorite: true,
@@ -1043,7 +1363,7 @@
         addedAt: Date.now() - 1000
       };
 
-      return [sampleManga, sampleNovel];
+      return [sampleManga1, sampleManga2, sampleNovel];
     }
 
     // ==================== Toast Utility ====================
@@ -1097,46 +1417,509 @@
       savePrefs();
     }
 
+    // ==================== Series Inference, Grouping & Sorting ====================
+    function normalizeFullWidth(str) {
+      return String(str || '')
+        .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace(/[Ａ-Ｚａ-ｚ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace(/　/g, ' ')
+        .replace(/（/g, '(').replace(/）/g, ')')
+        .replace(/［/g, '[').replace(/］/g, ']');
+    }
+
+    function cleanSeriesBase(str) {
+      return String(str || '')
+        .replace(/[\s_\-‐―–—・:：,，.]+$/, '')
+        .replace(/^[\s_\-]+/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function inferSeriesInfo(rawTitle) {
+      const norm = normalizeFullWidth(rawTitle).trim();
+      if (!norm) return { series: null, volume: null };
+
+      const strippedTags = norm
+        .replace(/(?:\s*(?:【[^】]*】|\[[^\]]*\]|\([^)]*(?:限定|特典|版|サンプル|sample)[^)]*\)))+$/gi, '')
+        .trim();
+
+      const candidates = strippedTags && strippedTags !== norm ? [strippedTags, norm] : [norm];
+
+      for (const text of candidates) {
+        // 1. Japanese volume markers: 第1巻, 12巻, 第03話, 3話
+        let m = text.match(/^(.+?)\s*(?:第\s*)?(\d+(?:\.\d+)?)\s*(?:巻|話|章|部)(?:\s.*)?$/);
+        if (m) {
+          const base = cleanSeriesBase(m[1]);
+          const vol = parseFloat(m[2]);
+          if (base.length >= 1 && vol < 1900) return { series: base, volume: vol };
+        }
+
+        // 2. English volume markers: vol.1, volume 2, v03, #4, No.5, Part 2
+        m = text.match(/^(.+?)[\s_\-]*(?:vol\.?|volume|v\.?|#|no\.?|part|ep\.?|ch\.?)\s*(\d+(?:\.\d+)?)(?:\s.*)?$/i);
+        if (m) {
+          const base = cleanSeriesBase(m[1]);
+          const vol = parseFloat(m[2]);
+          if (base.length >= 1 && vol < 1900) return { series: base, volume: vol };
+        }
+
+        // 3. Parenthesized/bracketed trailing number: もののがたり (1), 作品 [02]
+        m = text.match(/^(.+?)\s*[\(\[]\s*(\d+(?:\.\d+)?)\s*[\)\]]$/);
+        if (m) {
+          const base = cleanSeriesBase(m[1]);
+          const vol = parseFloat(m[2]);
+          if (base.length >= 1 && vol < 1900) return { series: base, volume: vol };
+        }
+
+        // 4. Trailing number after separator or Japanese punctuation: タイトル 1, タイトル_02, 魔女です。2
+        m = text.match(/^(.+?)(?:[\s_\-‐―–—]+|(?<=[。！？!?]))(\d{1,3}(?:\.\d+)?)$/);
+        if (m) {
+          const base = cleanSeriesBase(m[1]);
+          const vol = parseFloat(m[2]);
+          if (base.length >= 1 && vol < 1900) return { series: base, volume: vol };
+        }
+
+        // 5. Mid-title volume number before subtitle or note: タイトル 3 (※...) / タイトル 2 サブタイトル
+        m = text.match(/^(.+?)\s+(\d{1,3}(?:\.\d+)?)\s+(?:[\(\[【]|[^\d].*)$/);
+        if (m) {
+          const base = cleanSeriesBase(m[1]);
+          const vol = parseFloat(m[2]);
+          if (base.length >= 2 && vol > 0 && vol < 500) return { series: base, volume: vol };
+        }
+      }
+
+      return { series: null, volume: null };
+    }
+
+    function getBookSeriesName(book) {
+      if (book.seriesManual) {
+        const s = (book.seriesName || '').trim();
+        return s || null;
+      }
+      if (book.seriesName && book.seriesName.trim()) {
+        return book.seriesName.trim();
+      }
+      return inferSeriesInfo(book.title).series;
+    }
+
+    function getBookVolumeNumber(book) {
+      if (typeof book.volumeNumber === 'number' && !Number.isNaN(book.volumeNumber)) {
+        return book.volumeNumber;
+      }
+      return inferSeriesInfo(book.title).volume;
+    }
+
+    function getAllSeriesNames() {
+      const names = new Set();
+      state.books.forEach((b) => {
+        const s = getBookSeriesName(b);
+        if (s) names.add(s);
+      });
+      return Array.from(names).sort((a, b) => a.localeCompare(b, 'ja', { numeric: true }));
+    }
+
+    function sortBooksInsideSeries(books, sortMode = state.seriesSortBy) {
+      const arr = [...books];
+      const byVolAsc = (a, b) => {
+        const va = getBookVolumeNumber(a);
+        const vb = getBookVolumeNumber(b);
+        if (va !== null && vb !== null && va !== vb) return va - vb;
+        if (va !== null && vb === null) return -1;
+        if (va === null && vb !== null) return 1;
+        return a.title.localeCompare(b.title, 'ja', { numeric: true });
+      };
+
+      if (sortMode === 'vol_desc') {
+        return arr.sort((a, b) => -byVolAsc(a, b));
+      }
+      if (sortMode === 'added_desc') {
+        return arr.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+      }
+      if (sortMode === 'added_asc') {
+        return arr.sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
+      }
+      if (sortMode === 'custom') {
+        return arr.sort((a, b) => {
+          const oa = typeof a.seriesOrder === 'number' ? a.seriesOrder : Number.MAX_SAFE_INTEGER;
+          const ob = typeof b.seriesOrder === 'number' ? b.seriesOrder : Number.MAX_SAFE_INTEGER;
+          if (oa !== ob) return oa - ob;
+          return byVolAsc(a, b);
+        });
+      }
+      return arr.sort(byVolAsc);
+    }
+
+    function getFilteredBooks() {
+      const q = state.search.trim().toLowerCase();
+      return state.books.filter((b) => {
+        if (state.filter === 'manga' && b.category !== 'manga') return false;
+        if (state.filter === 'text' && b.category !== 'text') return false;
+        if (state.filter === 'favorite' && !b.favorite) return false;
+        if (q) {
+          const seriesName = (getBookSeriesName(b) || '').toLowerCase();
+          if (!b.title.toLowerCase().includes(q) && !seriesName.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function buildShelfItems(filteredBooks) {
+      let items = [];
+
+      if (state.groupSeries) {
+        const groups = new Map();
+        const singles = [];
+
+        filteredBooks.forEach((b) => {
+          const sName = getBookSeriesName(b);
+          if (sName) {
+            if (!groups.has(sName)) groups.set(sName, []);
+            groups.get(sName).push(b);
+          } else {
+            singles.push(b);
+          }
+        });
+
+        groups.forEach((books, sName) => {
+          if (books.length >= 2) {
+            const ordered = sortBooksInsideSeries(books, 'vol_asc');
+            const latestRead = Math.max(...books.map((b) => b.lastReadAt || b.addedAt || 0));
+            const newestAdded = Math.max(...books.map((b) => b.addedAt || 0));
+            const oldestAdded = Math.min(...books.map((b) => b.addedAt || 0));
+            items.push({
+              type: 'series',
+              key: `series:${sName}`,
+              seriesName: sName,
+              title: sName,
+              books: ordered,
+              cover: ordered[0].cover,
+              lastReadAt: latestRead,
+              addedAt: newestAdded,
+              oldestAddedAt: oldestAdded,
+              favorite: books.some((b) => b.favorite)
+            });
+          } else {
+            singles.push(books[0]);
+          }
+        });
+
+        singles.forEach((book) => {
+          items.push({
+            type: 'book',
+            key: `book:${book.id}`,
+            title: book.title,
+            book,
+            cover: book.cover,
+            lastReadAt: book.lastReadAt || book.addedAt || 0,
+            addedAt: book.addedAt || 0,
+            oldestAddedAt: book.addedAt || 0,
+            favorite: !!book.favorite
+          });
+        });
+      } else {
+        items = filteredBooks.map((book) => ({
+          type: 'book',
+          key: `book:${book.id}`,
+          title: book.title,
+          book,
+          cover: book.cover,
+          lastReadAt: book.lastReadAt || book.addedAt || 0,
+          addedAt: book.addedAt || 0,
+          oldestAddedAt: book.addedAt || 0,
+          favorite: !!book.favorite
+        }));
+      }
+
+      // Apply selected shelf sort
+      const orderMap = new Map();
+      state.customShelfOrder.forEach((k, idx) => orderMap.set(k, idx));
+
+      if (state.sortBy === 'added_desc') {
+        items.sort((a, b) => b.addedAt - a.addedAt);
+      } else if (state.sortBy === 'added_asc') {
+        items.sort((a, b) => a.oldestAddedAt - b.oldestAddedAt);
+      } else if (state.sortBy === 'title_asc') {
+        items.sort((a, b) => a.title.localeCompare(b.title, 'ja', { numeric: true }));
+      } else if (state.sortBy === 'title_desc') {
+        items.sort((a, b) => b.title.localeCompare(a.title, 'ja', { numeric: true }));
+      } else if (state.sortBy === 'custom') {
+        items.sort((a, b) => {
+          const ia = orderMap.has(a.key) ? orderMap.get(a.key) : Number.MAX_SAFE_INTEGER;
+          const ib = orderMap.has(b.key) ? orderMap.get(b.key) : Number.MAX_SAFE_INTEGER;
+          if (ia !== ib) return ia - ib;
+          return b.addedAt - a.addedAt;
+        });
+      } else {
+        // 'recent'
+        items.sort((a, b) => b.lastReadAt - a.lastReadAt);
+      }
+
+      return items;
+    }
+
+    function isCustomSortActive() {
+      return state.activeSeriesKey ? state.seriesSortBy === 'custom' : state.sortBy === 'custom';
+    }
+
+    async function reorderVisibleItems(fromKey, toKey) {
+      if (!fromKey || !toKey || fromKey === toKey) return;
+
+      if (state.activeSeriesKey) {
+        const seriesBooks = sortBooksInsideSeries(
+          state.books.filter((b) => getBookSeriesName(b) === state.activeSeriesKey),
+          'custom'
+        );
+        const ids = seriesBooks.map((b) => `book:${b.id}`);
+        const fromIdx = ids.indexOf(fromKey);
+        const toIdx = ids.indexOf(toKey);
+        if (fromIdx < 0 || toIdx < 0) return;
+        const [moved] = seriesBooks.splice(fromIdx, 1);
+        seriesBooks.splice(toIdx, 0, moved);
+        seriesBooks.forEach((b, idx) => {
+          b.seriesOrder = idx;
+        });
+        await Promise.all(seriesBooks.map((b) => idbPutBook(b)));
+        renderLibrary();
+        return;
+      }
+
+      const visibleItems = buildShelfItems(getFilteredBooks());
+      const visibleKeys = visibleItems.map((it) => it.key);
+      const fromIdx = visibleKeys.indexOf(fromKey);
+      const toIdx = visibleKeys.indexOf(toKey);
+      if (fromIdx < 0 || toIdx < 0) return;
+
+      // Ensure all visible keys exist in customShelfOrder in their current relative order
+      const visibleSet = new Set(visibleKeys);
+      const existingHidden = state.customShelfOrder.filter((k) => !visibleSet.has(k));
+      const newVisible = [...visibleKeys];
+      const [moved] = newVisible.splice(fromIdx, 1);
+      newVisible.splice(toIdx, 0, moved);
+
+      state.customShelfOrder = [...newVisible, ...existingHidden];
+      savePrefs();
+      renderLibrary();
+    }
+
+    async function moveShelfItemByDelta(itemKey, delta) {
+      if (state.activeSeriesKey) {
+        const seriesBooks = sortBooksInsideSeries(
+          getFilteredBooks().filter((b) => getBookSeriesName(b) === state.activeSeriesKey),
+          state.seriesSortBy
+        );
+        const keys = seriesBooks.map((b) => `book:${b.id}`);
+        const idx = keys.indexOf(itemKey);
+        const targetIdx = idx + delta;
+        if (idx < 0 || targetIdx < 0 || targetIdx >= keys.length) return;
+        await reorderVisibleItems(itemKey, keys[targetIdx]);
+        return;
+      }
+
+      const visibleItems = buildShelfItems(getFilteredBooks());
+      const keys = visibleItems.map((it) => it.key);
+      const idx = keys.indexOf(itemKey);
+      const targetIdx = idx + delta;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= keys.length) return;
+      await reorderVisibleItems(itemKey, keys[targetIdx]);
+    }
+
+    function updateLibraryControlsUI() {
+      const inSeries = !!state.activeSeriesKey;
+      const seriesHeader = document.getElementById('series-header-bar');
+      const mainToolbar = document.getElementById('library-toolbar');
+      const reorderBanner = document.getElementById('reorder-banner');
+      const sortSelect = document.getElementById('sort-select');
+      const seriesSortSelect = document.getElementById('series-sort-select');
+      const btnGroup = document.getElementById('btn-toggle-group-series');
+      const btnGroupLabel = document.getElementById('btn-group-series-label');
+      const btnReorder = document.getElementById('btn-toggle-reorder');
+      const btnReorderLabel = document.getElementById('btn-reorder-label');
+      const btnSeriesReorder = document.getElementById('btn-toggle-series-reorder');
+      const btnSeriesReorderLabel = document.getElementById('btn-series-reorder-label');
+
+      seriesHeader.classList.toggle('hidden', !inSeries);
+      mainToolbar.classList.toggle('hidden', inSeries);
+
+      if (sortSelect) sortSelect.value = state.sortBy;
+      if (seriesSortSelect) seriesSortSelect.value = state.seriesSortBy;
+
+      if (btnGroup && btnGroupLabel) {
+        btnGroupLabel.textContent = state.groupSeries ? 'シリーズまとめ: ON' : 'シリーズまとめ: OFF';
+        btnGroup.className = state.groupSeries
+          ? 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition'
+          : 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium lib-control border hover:opacity-90 transition';
+      }
+
+      const customActive = isCustomSortActive();
+      if (!customActive && state.reorderMode) {
+        state.reorderMode = false;
+      }
+
+      if (btnReorder) {
+        btnReorder.classList.toggle('hidden', state.sortBy !== 'custom');
+        btnReorder.className = `${state.sortBy !== 'custom' ? 'hidden ' : ''}flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition ${
+          state.reorderMode && !inSeries
+            ? 'bg-indigo-600 text-white'
+            : 'lib-control border hover:opacity-90'
+        }`;
+        if (btnReorderLabel) btnReorderLabel.textContent = state.reorderMode ? '並び替え完了' : '順序を編集';
+      }
+
+      if (btnSeriesReorder) {
+        btnSeriesReorder.classList.toggle('hidden', state.seriesSortBy !== 'custom');
+        btnSeriesReorder.className = `${state.seriesSortBy !== 'custom' ? 'hidden ' : ''}flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition ${
+          state.reorderMode && inSeries
+            ? 'bg-indigo-600 text-white'
+            : 'lib-control border hover:opacity-90'
+        }`;
+        if (btnSeriesReorderLabel) btnSeriesReorderLabel.textContent = state.reorderMode ? '並び替え完了' : '順序を編集';
+      }
+
+      if (reorderBanner) {
+        reorderBanner.classList.toggle('hidden', !state.reorderMode);
+      }
+    }
+
     // ==================== Library Rendering ====================
     function renderLibrary() {
       const grid = document.getElementById('bookshelf-grid');
       const empty = document.getElementById('empty-state');
       const countEl = document.getElementById('library-count');
 
-      const q = state.search.trim().toLowerCase();
-      const filtered = state.books
-        .filter((b) => {
-          if (state.filter === 'manga' && b.category !== 'manga') return false;
-          if (state.filter === 'text' && b.category !== 'text') return false;
-          if (state.filter === 'favorite' && !b.favorite) return false;
-          if (q && !b.title.toLowerCase().includes(q)) return false;
-          return true;
-        })
-        .sort((a, b) => (b.lastReadAt || b.addedAt) - (a.lastReadAt || a.addedAt));
+      // Exit series view automatically if no books remain in that series
+      if (state.activeSeriesKey) {
+        const hasAny = state.books.some((b) => getBookSeriesName(b) === state.activeSeriesKey);
+        if (!hasAny) {
+          state.activeSeriesKey = null;
+          state.reorderMode = false;
+        }
+      }
 
-      countEl.textContent = `${filtered.length}冊`;
+      updateLibraryControlsUI();
 
-      if (filtered.length === 0) {
+      const filteredBooks = getFilteredBooks();
+      let renderItems = [];
+
+      if (state.activeSeriesKey) {
+        const seriesBooks = sortBooksInsideSeries(
+          filteredBooks.filter((b) => getBookSeriesName(b) === state.activeSeriesKey),
+          state.seriesSortBy
+        );
+        document.getElementById('series-view-title').textContent = state.activeSeriesKey;
+        document.getElementById('series-view-count').textContent = `${seriesBooks.length}冊`;
+        renderItems = seriesBooks.map((book) => ({
+          type: 'book',
+          key: `book:${book.id}`,
+          title: book.title,
+          book,
+          cover: book.cover,
+          inSeriesView: true
+        }));
+      } else {
+        renderItems = buildShelfItems(filteredBooks);
+        const seriesCount = renderItems.filter((it) => it.type === 'series').length;
+        countEl.textContent = seriesCount > 0
+          ? `${filteredBooks.length}冊（${renderItems.length}件表示）`
+          : `${filteredBooks.length}冊`;
+      }
+
+      if (renderItems.length === 0) {
         grid.innerHTML = '';
         empty.classList.remove('hidden');
+        if (window.lucide) window.lucide.createIcons();
         return;
       }
 
       empty.classList.add('hidden');
-      grid.innerHTML = filtered
-        .map((book) => {
+      const customDraggable = isCustomSortActive();
+
+      grid.innerHTML = renderItems
+        .map((item, idx) => {
+          const isFirst = idx === 0;
+          const isLast = idx === renderItems.length - 1;
+          const reorderBarHtml = state.reorderMode
+            ? `
+              <div class="px-2 pb-2 pt-0.5 flex items-center gap-1" data-reorder-controls="1">
+                <button type="button" data-move-key="${escapeHtml(item.key)}" data-move-dir="-1" ${isFirst ? 'disabled' : ''} class="px-2 py-1 rounded-lg lib-control border text-xs font-bold transition ${isFirst ? 'opacity-30 cursor-not-allowed' : 'hover:bg-indigo-600 hover:text-white'}" title="前へ移動">←</button>
+                <div class="reorder-handle flex-1 py-1 rounded-lg lib-control border flex items-center justify-center gap-1 text-[11px] font-medium opacity-85" data-drag-handle="${escapeHtml(item.key)}" title="ドラッグして移動">
+                  <i data-lucide="grip-horizontal" class="w-3.5 h-3.5"></i>
+                  <span>移動</span>
+                </div>
+                <button type="button" data-move-key="${escapeHtml(item.key)}" data-move-dir="1" ${isLast ? 'disabled' : ''} class="px-2 py-1 rounded-lg lib-control border text-xs font-bold transition ${isLast ? 'opacity-30 cursor-not-allowed' : 'hover:bg-indigo-600 hover:text-white'}" title="次へ移動">→</button>
+              </div>`
+            : '';
+
+          if (item.type === 'series') {
+            const count = item.books.length;
+            const secondCover = item.books[1] ? item.books[1].cover : item.cover;
+            const thirdCover = item.books[2] ? item.books[2].cover : secondCover;
+            const stackDepthCls = count === 2 ? 'stack-depth-2' : '';
+
+            // Aggregate progress across series volumes
+            const mangaVols = item.books.filter((b) => b.category === 'manga');
+            const totalPagesSum = mangaVols.reduce((acc, b) => acc + Math.max(1, b.totalPages || 1), 0);
+            const readPagesSum = mangaVols.reduce((acc, b) => acc + Math.min(b.currentPage || 1, Math.max(1, b.totalPages || 1)), 0);
+            const avgPct = totalPagesSum > 0 ? Math.min(100, Math.round((readPagesSum / totalPagesSum) * 100)) : 0;
+
+            return `
+              <div class="book-card is-series group relative rounded-2xl overflow-hidden border border-white/10 bg-white/5 flex flex-col cursor-pointer"
+                   data-shelf-key="${escapeHtml(item.key)}"
+                   data-series-key="${escapeHtml(item.seriesName)}"
+                   ${customDraggable ? 'draggable="true"' : ''}>
+                <div class="p-2.5 pb-1">
+                  <div class="series-stack-stage ${stackDepthCls}">
+                    ${count >= 3 ? `
+                    <div class="series-stack-layer series-stack-layer-back">
+                      <img src="${thirdCover}" alt="" class="w-full h-full object-cover opacity-55" />
+                    </div>` : ''}
+                    <div class="series-stack-layer series-stack-layer-mid">
+                      <img src="${secondCover}" alt="" class="w-full h-full object-cover opacity-75" />
+                    </div>
+                    <div class="series-stack-front aspect-[3/4] w-full bg-black/30">
+                      <img src="${item.cover}" alt="${escapeHtml(item.seriesName)}" class="w-full h-full object-cover" />
+                      ${mangaVols.length > 0 ? `
+                      <div class="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
+                        <div class="h-full bg-indigo-500" style="width: ${avgPct}%"></div>
+                      </div>` : ''}
+                    </div>
+                  </div>
+                </div>
+                <div class="px-3 pb-3 pt-1.5 flex-1 flex items-center justify-between gap-2">
+                  <div class="min-w-0 flex-1 space-y-0.5">
+                    <h3 class="text-xs sm:text-sm font-semibold line-clamp-2 leading-snug">${escapeHtml(item.seriesName)}</h3>
+                    <div class="flex items-center gap-1.5 text-[11px] opacity-60">
+                      <span>シリーズ</span>
+                      ${item.favorite ? '<span class="text-amber-400">★</span>' : ''}
+                    </div>
+                  </div>
+                  <div class="series-count-pill shrink-0 min-w-[28px] h-7 px-2 rounded-full flex items-center justify-center text-xs font-bold" title="${count}冊まとめて表示">
+                    ${count}
+                  </div>
+                </div>
+                ${reorderBarHtml}
+              </div>
+            `;
+          }
+
+          const book = item.book;
           const pct = book.totalPages > 1
             ? Math.min(100, Math.round((book.currentPage / book.totalPages) * 100))
             : 100;
           const progressText = book.category === 'text'
             ? 'テキスト本'
             : `${book.currentPage} / ${book.totalPages}p`;
-          const favClass = book.favorite ? 'text-amber-400 fill-amber-400' : 'opacity-50 hover:opacity-100';
+          const volNum = getBookVolumeNumber(book);
+          const volBadgeHtml = item.inSeriesView && volNum !== null
+            ? `<div class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold backdrop-blur-sm">第${volNum}巻</div>`
+            : '';
 
           return `
-            <div class="book-card group relative rounded-2xl overflow-hidden border border-white/10 bg-white/5 flex flex-col cursor-pointer" data-open-id="${book.id}">
+            <div class="book-card group relative rounded-2xl overflow-hidden border border-white/10 bg-white/5 flex flex-col cursor-pointer"
+                 data-shelf-key="${escapeHtml(item.key)}"
+                 data-open-id="${book.id}"
+                 ${customDraggable ? 'draggable="true"' : ''}>
               <div class="relative aspect-[3/4] w-full bg-black/30 overflow-hidden">
                 <img src="${book.cover}" alt="${escapeHtml(book.title)}" class="w-full h-full object-cover" />
+                ${volBadgeHtml}
                 ${book.category === 'manga' ? `
                 <div class="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
                   <div class="h-full bg-indigo-500" style="width: ${pct}%"></div>
@@ -1146,8 +1929,10 @@
                 <h3 class="text-xs sm:text-sm font-semibold line-clamp-2 leading-snug">${escapeHtml(book.title)}</h3>
                 <div class="flex items-center justify-between text-[11px] opacity-55">
                   <span>${progressText}</span>
+                  ${book.favorite ? '<span class="text-amber-400 opacity-100">★</span>' : ''}
                 </div>
               </div>
+              ${reorderBarHtml}
             </div>
           `;
         })
@@ -1155,22 +1940,131 @@
 
       if (window.lucide) window.lucide.createIcons();
 
-      // Bind card tap (open) and long-press / right-click (action menu)
-      grid.querySelectorAll('[data-open-id]').forEach((card) => {
-        const bookId = card.dataset.openId;
+      // Bind reorder arrow buttons
+      grid.querySelectorAll('[data-move-key]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const key = btn.dataset.moveKey;
+          const dir = Number(btn.dataset.moveDir);
+          moveShelfItemByDelta(key, dir);
+        });
+      });
+
+      // Bind touch / pointer drag on reorder handles (works smoothly on iPad & desktop)
+      grid.querySelectorAll('[data-drag-handle]').forEach((handle) => {
+        handle.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          const fromKey = handle.dataset.dragHandle;
+          const sourceCard = handle.closest('[data-shelf-key]');
+          if (!sourceCard) return;
+
+          state.draggingItemKey = fromKey;
+          sourceCard.classList.add('is-dragging');
+          let currentTargetCard = null;
+          let targetKey = null;
+
+          const onPointerMove = (ev) => {
+            const el = document.elementFromPoint(ev.clientX, ev.clientY);
+            const hoveredCard = el ? el.closest('[data-shelf-key]') : null;
+            if (currentTargetCard && currentTargetCard !== hoveredCard) {
+              currentTargetCard.classList.remove('drag-over-target');
+            }
+            if (hoveredCard && hoveredCard.dataset.shelfKey !== fromKey) {
+              currentTargetCard = hoveredCard;
+              targetKey = hoveredCard.dataset.shelfKey;
+              hoveredCard.classList.add('drag-over-target');
+            } else {
+              currentTargetCard = null;
+              targetKey = null;
+            }
+          };
+
+          const onPointerUp = () => {
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', onPointerUp);
+            window.removeEventListener('pointercancel', onPointerUp);
+            sourceCard.classList.remove('is-dragging');
+            if (currentTargetCard) currentTargetCard.classList.remove('drag-over-target');
+            const finalTarget = targetKey;
+            state.draggingItemKey = null;
+            if (finalTarget && finalTarget !== fromKey) {
+              reorderVisibleItems(fromKey, finalTarget);
+            }
+          };
+
+          window.addEventListener('pointermove', onPointerMove);
+          window.addEventListener('pointerup', onPointerUp);
+          window.addEventListener('pointercancel', onPointerUp);
+        });
+      });
+
+      // Bind card tap, long-press / right-click, and desktop HTML5 drag-and-drop
+      grid.querySelectorAll('[data-shelf-key]').forEach((card) => {
+        const shelfKey = card.dataset.shelfKey;
+        const bookId = card.dataset.openId || null;
+        const seriesKey = card.dataset.seriesKey || null;
+
+        // Desktop HTML5 Drag & Drop when custom sort is active
+        if (customDraggable) {
+          card.addEventListener('dragstart', (e) => {
+            state.draggingItemKey = shelfKey;
+            card.classList.add('is-dragging');
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', shelfKey);
+            }
+          });
+          card.addEventListener('dragover', (e) => {
+            if (!state.draggingItemKey || state.draggingItemKey === shelfKey) return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            card.classList.add('drag-over-target');
+          });
+          card.addEventListener('dragleave', () => {
+            card.classList.remove('drag-over-target');
+          });
+          card.addEventListener('drop', (e) => {
+            if (!state.draggingItemKey) return;
+            e.preventDefault();
+            e.stopPropagation();
+            card.classList.remove('drag-over-target');
+            const fromKey = state.draggingItemKey;
+            state.draggingItemKey = null;
+            if (fromKey !== shelfKey) {
+              reorderVisibleItems(fromKey, shelfKey);
+            }
+          });
+          card.addEventListener('dragend', () => {
+            card.classList.remove('is-dragging');
+            grid.querySelectorAll('.drag-over-target').forEach((el) => el.classList.remove('drag-over-target'));
+            state.draggingItemKey = null;
+          });
+        }
+
         let pressTimer = null;
         let longPressed = false;
         let startX = 0;
         let startY = 0;
 
+        const openContextMenu = () => {
+          if (state.reorderMode) return;
+          if (seriesKey) {
+            openSeriesActionModal(seriesKey);
+          } else if (bookId) {
+            openBookActionMenu(bookId);
+          }
+        };
+
         const startPress = (x, y) => {
+          if (state.reorderMode) return;
           longPressed = false;
           startX = x;
           startY = y;
           clearTimeout(pressTimer);
           pressTimer = setTimeout(() => {
             longPressed = true;
-            openBookActionMenu(bookId);
+            openContextMenu();
           }, 450);
         };
 
@@ -1179,6 +2073,7 @@
         };
 
         card.addEventListener('touchstart', (e) => {
+          if (e.target.closest('[data-reorder-controls]')) return;
           if (e.touches.length === 1) {
             startPress(e.touches[0].clientX, e.touches[0].clientY);
           }
@@ -1196,6 +2091,7 @@
         card.addEventListener('touchcancel', cancelPress, { passive: true });
 
         card.addEventListener('mousedown', (e) => {
+          if (e.target.closest('[data-reorder-controls]')) return;
           if (e.button === 0) startPress(e.clientX, e.clientY);
         });
         card.addEventListener('mouseup', cancelPress);
@@ -1204,16 +2100,25 @@
         card.addEventListener('contextmenu', (e) => {
           e.preventDefault();
           cancelPress();
-          openBookActionMenu(bookId);
+          openContextMenu();
         });
 
         card.addEventListener('click', (e) => {
+          if (e.target.closest('[data-reorder-controls]')) return;
+          if (state.reorderMode) return;
           if (longPressed) {
             e.preventDefault();
             longPressed = false;
             return;
           }
-          openBook(bookId);
+          if (seriesKey) {
+            state.activeSeriesKey = seriesKey;
+            state.reorderMode = false;
+            renderLibrary();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          } else if (bookId) {
+            openBook(bookId);
+          }
         });
       });
     }
@@ -1894,22 +2799,29 @@
       document.getElementById('btn-add-file').addEventListener('click', () => fileInput.click());
       fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
 
-      // Drag and drop on library
+      // Drag and drop on library (only for external files, not card reordering)
       const dropzone = document.getElementById('library-dropzone');
+      const isFileDrag = (e) => {
+        if (state.draggingItemKey) return false;
+        return e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+      };
       ['dragenter', 'dragover'].forEach((ev) => {
         dropzone.addEventListener(ev, (e) => {
+          if (!isFileDrag(e)) return;
           e.preventDefault();
           dropzone.classList.add('drop-active');
         });
       });
       ['dragleave', 'drop'].forEach((ev) => {
         dropzone.addEventListener(ev, (e) => {
+          if (!isFileDrag(e)) return;
           e.preventDefault();
           dropzone.classList.remove('drop-active');
         });
       });
       dropzone.addEventListener('drop', (e) => {
-        if (e.dataTransfer && e.dataTransfer.files) {
+        if (!isFileDrag(e)) return;
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
           handleFiles(e.dataTransfer.files);
         }
       });
@@ -1931,6 +2843,182 @@
           });
           renderLibrary();
         });
+      });
+
+      // Sort & Series Stacking controls
+      document.getElementById('sort-select').addEventListener('change', (e) => {
+        const nextSort = e.target.value;
+        if (nextSort === 'custom') {
+          // Seed customShelfOrder with current order if empty so items don't jump
+          if (state.customShelfOrder.length === 0) {
+            state.customShelfOrder = buildShelfItems(getFilteredBooks()).map((it) => it.key);
+          }
+          state.sortBy = 'custom';
+          state.reorderMode = true;
+          showToast('カスタム順：カードをドラッグまたは矢印で並び替えできます');
+        } else {
+          state.sortBy = nextSort;
+          state.reorderMode = false;
+        }
+        savePrefs();
+        renderLibrary();
+      });
+
+      document.getElementById('btn-toggle-group-series').addEventListener('click', () => {
+        state.groupSeries = !state.groupSeries;
+        if (!state.groupSeries) {
+          state.activeSeriesKey = null;
+        }
+        savePrefs();
+        renderLibrary();
+        showToast(state.groupSeries ? '同じシリーズを重ねて表示します' : 'すべての本を個別に表示します');
+      });
+
+      const toggleReorderMode = () => {
+        state.reorderMode = !state.reorderMode;
+        renderLibrary();
+      };
+      document.getElementById('btn-toggle-reorder').addEventListener('click', toggleReorderMode);
+      document.getElementById('btn-toggle-series-reorder').addEventListener('click', toggleReorderMode);
+      document.getElementById('btn-done-reorder').addEventListener('click', () => {
+        state.reorderMode = false;
+        renderLibrary();
+        showToast('並び順を保存しました');
+      });
+
+      // Series Drill-Down Navigation & Sort
+      document.getElementById('btn-series-back').addEventListener('click', () => {
+        state.activeSeriesKey = null;
+        state.reorderMode = false;
+        renderLibrary();
+      });
+
+      document.getElementById('series-sort-select').addEventListener('change', async (e) => {
+        const nextSort = e.target.value;
+        if (nextSort === 'custom' && state.activeSeriesKey) {
+          const seriesBooks = sortBooksInsideSeries(
+            state.books.filter((b) => getBookSeriesName(b) === state.activeSeriesKey),
+            state.seriesSortBy
+          );
+          const needsSeed = seriesBooks.every((b) => typeof b.seriesOrder !== 'number');
+          if (needsSeed) {
+            seriesBooks.forEach((b, idx) => { b.seriesOrder = idx; });
+            await Promise.all(seriesBooks.map((b) => idbPutBook(b)));
+          }
+          state.seriesSortBy = 'custom';
+          state.reorderMode = true;
+          showToast('シリーズ内カスタム順：並び替えできます');
+        } else {
+          state.seriesSortBy = nextSort;
+          state.reorderMode = false;
+        }
+        savePrefs();
+        renderLibrary();
+      });
+
+      document.getElementById('btn-series-manage').addEventListener('click', () => {
+        if (state.activeSeriesKey) openSeriesActionModal(state.activeSeriesKey);
+      });
+
+      // Series Action & Rename Modal
+      const seriesModal = document.getElementById('series-action-modal');
+      window.openSeriesActionModal = (seriesKey) => {
+        const books = sortBooksInsideSeries(
+          state.books.filter((b) => getBookSeriesName(b) === seriesKey),
+          'vol_asc'
+        );
+        if (!books.length) return;
+        state.actionMenuSeriesKey = seriesKey;
+        document.getElementById('series-modal-cover').src = books[0].cover;
+        document.getElementById('series-modal-title').textContent = seriesKey;
+        document.getElementById('series-modal-count').textContent = `全${books.length}冊`;
+        document.getElementById('series-rename-input').value = seriesKey;
+        const allFav = books.every((b) => b.favorite);
+        document.getElementById('btn-series-fav-label').textContent = allFav
+          ? 'すべてのお気に入りを解除'
+          : 'すべてお気に入りに追加';
+        document.getElementById('btn-series-action-open').classList.toggle('hidden', state.activeSeriesKey === seriesKey);
+        seriesModal.classList.remove('hidden');
+        if (window.lucide) window.lucide.createIcons();
+      };
+
+      const closeSeriesModal = () => {
+        seriesModal.classList.add('hidden');
+      };
+
+      document.getElementById('btn-series-action-close').addEventListener('click', closeSeriesModal);
+      seriesModal.addEventListener('click', (e) => {
+        if (e.target === seriesModal) closeSeriesModal();
+      });
+
+      document.getElementById('btn-series-action-open').addEventListener('click', () => {
+        const key = state.actionMenuSeriesKey;
+        closeSeriesModal();
+        if (key) {
+          state.activeSeriesKey = key;
+          state.reorderMode = false;
+          renderLibrary();
+        }
+      });
+
+      document.getElementById('btn-series-rename-save').addEventListener('click', async () => {
+        const oldKey = state.actionMenuSeriesKey;
+        const newName = document.getElementById('series-rename-input').value.trim();
+        if (!oldKey || !newName) {
+          showToast('シリーズ名を入力してください');
+          return;
+        }
+        const targets = state.books.filter((b) => getBookSeriesName(b) === oldKey);
+        targets.forEach((b) => {
+          b.seriesName = newName;
+          b.seriesManual = true;
+        });
+        await Promise.all(targets.map((b) => idbPutBook(b)));
+
+        // Preserve customShelfOrder position when renaming a series
+        const oldShelfKey = `series:${oldKey}`;
+        const newShelfKey = `series:${newName}`;
+        const pos = state.customShelfOrder.indexOf(oldShelfKey);
+        if (pos >= 0) {
+          state.customShelfOrder[pos] = newShelfKey;
+          savePrefs();
+        }
+        if (state.activeSeriesKey === oldKey) {
+          state.activeSeriesKey = newName;
+        }
+        closeSeriesModal();
+        renderLibrary();
+        showToast(`シリーズ名を「${newName}」に変更しました`);
+      });
+
+      document.getElementById('btn-series-action-fav').addEventListener('click', async () => {
+        const key = state.actionMenuSeriesKey;
+        closeSeriesModal();
+        if (!key) return;
+        const targets = state.books.filter((b) => getBookSeriesName(b) === key);
+        const allFav = targets.every((b) => b.favorite);
+        targets.forEach((b) => { b.favorite = !allFav; });
+        await Promise.all(targets.map((b) => idbPutBook(b)));
+        renderLibrary();
+        showToast(!allFav ? `${targets.length}冊をお気に入りに追加しました` : `${targets.length}冊のお気に入りを解除しました`);
+      });
+
+      document.getElementById('btn-series-action-ungroup').addEventListener('click', async () => {
+        const key = state.actionMenuSeriesKey;
+        closeSeriesModal();
+        if (!key) return;
+        const targets = state.books.filter((b) => getBookSeriesName(b) === key);
+        targets.forEach((b) => {
+          b.seriesName = '';
+          b.seriesManual = true;
+        });
+        await Promise.all(targets.map((b) => idbPutBook(b)));
+        if (state.activeSeriesKey === key) {
+          state.activeSeriesKey = null;
+          state.reorderMode = false;
+        }
+        renderLibrary();
+        showToast(`「${key}」のシリーズまとめを解除しました`);
       });
 
       // Theme cycle in library
@@ -2003,9 +3091,17 @@
         document.getElementById('delete-modal').classList.remove('hidden');
       });
 
-      // Edit book modal (title & cover)
+      // Edit book modal (title, series, volume & cover)
       const editModal = document.getElementById('edit-book-modal');
       const editCoverInput = document.getElementById('edit-cover-input');
+      const editSeriesInput = document.getElementById('edit-book-series');
+      const editVolumeInput = document.getElementById('edit-book-volume');
+      const editNoSeriesChk = document.getElementById('edit-book-no-series');
+
+      editNoSeriesChk.addEventListener('change', () => {
+        editSeriesInput.disabled = editNoSeriesChk.checked;
+        editSeriesInput.classList.toggle('opacity-40', editNoSeriesChk.checked);
+      });
 
       window.openEditBookModal = (bookId) => {
         const book = state.books.find((b) => b.id === bookId);
@@ -2014,6 +3110,30 @@
         state.editingCoverDataUrl = book.cover;
         document.getElementById('edit-book-title').value = book.title;
         document.getElementById('edit-cover-preview').src = book.cover;
+
+        // Populate series autocomplete datalist
+        const datalist = document.getElementById('series-suggestions');
+        datalist.innerHTML = getAllSeriesNames()
+          .map((name) => `<option value="${escapeHtml(name)}"></option>`)
+          .join('');
+
+        const inferred = inferSeriesInfo(book.title);
+        const explicitlyUngrouped = !!(book.seriesManual && !(book.seriesName || '').trim());
+        editNoSeriesChk.checked = explicitlyUngrouped;
+        editSeriesInput.disabled = explicitlyUngrouped;
+        editSeriesInput.classList.toggle('opacity-40', explicitlyUngrouped);
+        editSeriesInput.value = book.seriesManual ? (book.seriesName || '') : (book.seriesName || '');
+        editSeriesInput.placeholder = inferred.series
+          ? `自動判定: ${inferred.series}`
+          : '空欄でタイトルから自動判定';
+
+        if (typeof book.volumeNumber === 'number' && !Number.isNaN(book.volumeNumber)) {
+          editVolumeInput.value = String(book.volumeNumber);
+        } else {
+          editVolumeInput.value = '';
+        }
+        editVolumeInput.placeholder = inferred.volume !== null ? String(inferred.volume) : '自動';
+
         const pageRow = document.getElementById('edit-cover-page-row');
         const pageInput = document.getElementById('edit-cover-page-num');
         if (book.category === 'manga' && book.totalPages > 1) {
@@ -2081,6 +3201,27 @@
         const newTitle = document.getElementById('edit-book-title').value.trim();
         if (newTitle) book.title = newTitle;
         if (state.editingCoverDataUrl) book.cover = state.editingCoverDataUrl;
+
+        const noSeries = document.getElementById('edit-book-no-series').checked;
+        const manualSeries = document.getElementById('edit-book-series').value.trim();
+        if (noSeries) {
+          book.seriesManual = true;
+          book.seriesName = '';
+        } else if (manualSeries) {
+          book.seriesManual = true;
+          book.seriesName = manualSeries;
+        } else {
+          delete book.seriesManual;
+          delete book.seriesName;
+        }
+
+        const volRaw = document.getElementById('edit-book-volume').value.trim();
+        if (volRaw !== '' && !Number.isNaN(Number(volRaw))) {
+          book.volumeNumber = Number(volRaw);
+        } else {
+          delete book.volumeNumber;
+        }
+
         await idbPutBook(book);
         renderLibrary();
         closeEditModal();
