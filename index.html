@@ -6,15 +6,19 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="KOMA Reader" />
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta name="theme-color" content="#111215" />
+  <meta http-equiv="Cache-Control" content="no-cache" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>KOMA — iPad 漫画・電子書籍リーダー</title>
 
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="./vendor/tailwindcss.js"></script>
+  <script src="./vendor/lucide.min.js"></script>
+  <script src="./vendor/pdf.min.js"></script>
+  <script src="./vendor/jszip.min.js"></script>
 
   <style>
     :root {
@@ -409,7 +413,10 @@
             <i data-lucide="book-open" class="w-5 h-5 text-white"></i>
           </div>
           <div>
-            <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">KOMA</h1>
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">KOMA</h1>
+              <span id="offline-badge" class="hidden px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[10px] font-semibold leading-none">オフライン</span>
+            </div>
             <p class="text-[11px] opacity-60 hidden sm:block leading-none">iPad 漫画・電子書籍リーダー</p>
           </div>
         </div>
@@ -466,15 +473,18 @@
         </div>
       </div>
 
-      <!-- App Update / Force Reload -->
-      <div class="pt-3 border-t border-white/10 space-y-2">
-        <p class="text-xs opacity-65">アプリ更新（キャッシュ対策）</p>
+      <!-- App Update / Force Reload & Offline Status -->
+      <div class="pt-3 border-t border-white/10 space-y-2.5">
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <span class="opacity-65">オフライン対応</span>
+          <span id="offline-status-text" class="text-[11px] font-medium text-emerald-400">確認中...</span>
+        </div>
         <button type="button" data-force-reload="1" class="w-full px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition flex items-center justify-center gap-2">
           <i data-lucide="refresh-cw" class="w-4 h-4"></i>
           <span>アプリを最新版に更新（強制リロード）</span>
         </button>
         <p class="text-[11px] opacity-60 leading-relaxed">
-          iPadのキャッシュを回避して最新バージョンを再読み込みします。本棚のデータやしおりは消えません。
+          一度開くとアプリ本体もキャッシュされ、機内モード等の完全オフライン環境でも起動・閲覧できます。更新しても本棚のデータやしおりは消えません。
         </p>
       </div>
     </div>
@@ -938,8 +948,7 @@
   <script>
     // ==================== PDF.js Worker Setup ====================
     if (window.pdfjsLib) {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js';
     }
 
     // ==================== App State ====================
@@ -3604,6 +3613,10 @@
       }
 
       async function forceReloadApp() {
+        if (!navigator.onLine) {
+          showToast('オフライン中のため更新できません（現在のキャッシュで動作中）');
+          return;
+        }
         showToast('最新版を取得しています...');
         try {
           if ('serviceWorker' in navigator) {
@@ -3633,6 +3646,80 @@
           forceReloadApp();
         });
       });
+
+      // ==================== Offline PWA & Service Worker ====================
+      function updateOfflineUI(swReady) {
+        const badge = document.getElementById('offline-badge');
+        const statusEl = document.getElementById('offline-status-text');
+        const online = navigator.onLine;
+        if (badge) badge.classList.toggle('hidden', online);
+        if (!statusEl) return;
+
+        if (!('serviceWorker' in navigator)) {
+          statusEl.textContent = '非対応ブラウザ';
+          statusEl.className = 'text-[11px] font-medium opacity-60';
+          return;
+        }
+        if (!online) {
+          statusEl.textContent = 'オフライン動作中';
+          statusEl.className = 'text-[11px] font-medium text-amber-400';
+        } else if (swReady) {
+          statusEl.textContent = '利用可能（キャッシュ済）';
+          statusEl.className = 'text-[11px] font-medium text-emerald-400';
+        } else {
+          statusEl.textContent = 'キャッシュ準備中...';
+          statusEl.className = 'text-[11px] font-medium text-indigo-300';
+        }
+      }
+
+      window.addEventListener('online', () => {
+        updateOfflineUI(!!(navigator.serviceWorker && navigator.serviceWorker.controller));
+        showToast('オンラインに復帰しました');
+      });
+      window.addEventListener('offline', () => {
+        updateOfflineUI(!!(navigator.serviceWorker && navigator.serviceWorker.controller));
+        showToast('オフラインモード（保存済みの本はそのまま読めます）');
+      });
+
+      window.setupOfflineSupport = async () => {
+        const hasController = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+        updateOfflineUI(hasController);
+        if (!('serviceWorker' in navigator)) return;
+        if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+          const statusEl = document.getElementById('offline-status-text');
+          if (statusEl) {
+            statusEl.textContent = 'HTTPS環境で有効化';
+            statusEl.className = 'text-[11px] font-medium opacity-65';
+          }
+          return;
+        }
+        try {
+          const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+          const checkReady = () => {
+            if (reg.active || navigator.serviceWorker.controller) {
+              updateOfflineUI(true);
+            }
+          };
+          checkReady();
+          reg.addEventListener('updatefound', () => {
+            const nw = reg.installing;
+            if (!nw) return;
+            nw.addEventListener('statechange', () => {
+              if (nw.state === 'activated') {
+                updateOfflineUI(true);
+              }
+            });
+          });
+          navigator.serviceWorker.ready.then(() => updateOfflineUI(true));
+        } catch (err) {
+          console.warn('Service Worker registration failed:', err);
+          const statusEl = document.getElementById('offline-status-text');
+          if (statusEl) {
+            statusEl.textContent = '登録に失敗しました';
+            statusEl.className = 'text-[11px] font-medium text-rose-400';
+          }
+        }
+      };
 
       // Keyboard shortcuts
       window.addEventListener('keydown', (e) => {
@@ -3670,6 +3757,9 @@
 
       renderLibrary();
       if (window.lucide) window.lucide.createIcons();
+      if (typeof window.setupOfflineSupport === 'function') {
+        window.setupOfflineSupport();
+      }
 
       // Clean up cache-busting query param after force reload and show confirmation
       try {

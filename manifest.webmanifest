@@ -1,0 +1,31 @@
+{
+  "name": "KOMA — iPad 漫画・電子書籍リーダー",
+  "short_name": "KOMA",
+  "description": "iPad向けオフライン対応の漫画・PDF・EPUB・テキスト電子書籍リーダー",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111215",
+  "theme_color": "#111215",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
