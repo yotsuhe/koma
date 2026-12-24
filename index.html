@@ -476,11 +476,15 @@
         </div>
       </div>
 
-      <!-- App Update / Force Reload & Offline Status -->
+      <!-- App Update / Reload & Offline Status -->
       <div class="pt-3 border-t border-white/10 space-y-2.5">
         <div class="flex items-center justify-between gap-2 text-xs">
           <span class="opacity-65">オフライン対応</span>
           <span id="offline-status-text" class="text-[11px] font-medium text-emerald-400">確認中...</span>
+        </div>
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <span class="opacity-65">端末保存 (KomaReaderDB)</span>
+          <span id="db-status-text" class="text-[11px] font-medium opacity-80">確認中...</span>
         </div>
         <button type="button" data-force-reload="1" class="w-full px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition flex items-center justify-center gap-2">
           <i data-lucide="refresh-cw" class="w-4 h-4"></i>
@@ -993,10 +997,13 @@
     };
 
     // ==================== Safe Storage (localStorage + IndexedDB) ====================
+    // Keep DB_NAME, DB_VERSION, STORE_NAME and keyPath strictly unchanged for existing user libraries
     const DB_NAME = 'KomaReaderDB';
     const DB_VERSION = 1;
     const STORE_NAME = 'books';
     let idbInstance = null;
+    let idbOpeningPromise = null;
+    const pendingIdbOps = new Set();
 
     function loadPrefs() {
       try {
@@ -1042,11 +1049,36 @@
       } catch (e) {}
     }
 
-    function openDB() {
+    function trackIdbOp(promise) {
+      pendingIdbOps.add(promise);
+      const cleanup = () => pendingIdbOps.delete(promise);
+      promise.then(cleanup, cleanup);
+      return promise;
+    }
+
+    async function waitForPendingIdbOps() {
+      if (pendingIdbOps.size === 0) return;
+      await Promise.allSettled(Array.from(pendingIdbOps));
+    }
+
+    function resetIdbConnection() {
+      if (idbInstance) {
+        try { idbInstance.close(); } catch (e) {}
+        idbInstance = null;
+      }
+    }
+
+    function openDBOnce() {
       return new Promise((resolve) => {
         try {
           if (!window.indexedDB) return resolve(null);
           const req = indexedDB.open(DB_NAME, DB_VERSION);
+          let settled = false;
+          const finish = (db) => {
+            if (settled) return;
+            settled = true;
+            resolve(db);
+          };
           req.onupgradeneeded = (e) => {
             const db = e.target.result;
             if (!db.objectStoreNames.contains(STORE_NAME)) {
@@ -1054,56 +1086,176 @@
             }
           };
           req.onsuccess = (e) => {
-            idbInstance = e.target.result;
-            resolve(idbInstance);
+            const db = e.target.result;
+            db.onclose = () => {
+              if (idbInstance === db) idbInstance = null;
+            };
+            db.onversionchange = () => {
+              try { db.close(); } catch (err) {}
+              if (idbInstance === db) idbInstance = null;
+            };
+            idbInstance = db;
+            finish(db);
           };
-          req.onerror = () => resolve(null);
+          req.onerror = () => finish(null);
+          req.onblocked = () => {
+            // Give iOS Safari a moment to finish closing the previous page's connection
+            setTimeout(() => finish(null), 1500);
+          };
         } catch (e) {
           resolve(null);
         }
       });
     }
 
-    function idbPutBook(book) {
-      return new Promise((resolve) => {
-        if (!idbInstance) return resolve();
-        try {
-          const tx = idbInstance.transaction(STORE_NAME, 'readwrite');
-          tx.objectStore(STORE_NAME).put(book);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        } catch (e) {
-          resolve();
+    async function openDB(retries = 3) {
+      if (idbInstance) return idbInstance;
+      if (idbOpeningPromise) return idbOpeningPromise;
+      idbOpeningPromise = (async () => {
+        for (let attempt = 0; attempt < retries; attempt++) {
+          const db = await openDBOnce();
+          if (db) return db;
+          await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
         }
-      });
+        return null;
+      })();
+      try {
+        return await idbOpeningPromise;
+      } finally {
+        idbOpeningPromise = null;
+      }
+    }
+
+    async function ensureDB() {
+      if (idbInstance) {
+        try {
+          // Verify the connection is still alive (iPadOS WebKit may close idle connections after file picker)
+          if (idbInstance.objectStoreNames && idbInstance.objectStoreNames.contains(STORE_NAME)) {
+            return idbInstance;
+          }
+        } catch (e) {
+          resetIdbConnection();
+        }
+      }
+      return await openDB(3);
+    }
+
+    async function refreshDbStatusUI() {
+      const el = document.getElementById('db-status-text');
+      if (!el) return;
+      const res = await idbGetAllBooks();
+      if (res.ok) {
+        el.textContent = `${res.books.length}冊 保存済`;
+        el.className = 'text-[11px] font-medium text-emerald-400';
+      } else {
+        el.textContent = '接続エラー';
+        el.className = 'text-[11px] font-medium text-rose-400';
+      }
+    }
+
+    function idbPutBook(book) {
+      const op = (async () => {
+        let lastErr = '';
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const db = await ensureDB();
+          if (!db) {
+            lastErr = 'IndexedDB を開けません';
+            continue;
+          }
+          const result = await new Promise((resolve) => {
+            try {
+              const tx = db.transaction(STORE_NAME, 'readwrite');
+              const store = tx.objectStore(STORE_NAME);
+              const req = store.put(book);
+              let done = false;
+              const settle = (val) => {
+                if (done) return;
+                done = true;
+                resolve(val);
+              };
+              req.onerror = () => {
+                const err = req.error || tx.error;
+                settle({ ok: false, error: err ? `${err.name}: ${err.message}` : 'put error', name: err && err.name });
+              };
+              tx.oncomplete = () => settle({ ok: true });
+              tx.onerror = () => {
+                const err = tx.error || req.error;
+                settle({ ok: false, error: err ? `${err.name}: ${err.message}` : 'transaction error', name: err && err.name });
+              };
+              tx.onabort = () => {
+                const err = tx.error || req.error;
+                settle({ ok: false, error: err ? `${err.name}: ${err.message}` : 'transaction aborted', name: err && err.name });
+              };
+            } catch (e) {
+              resolve({ ok: false, error: e ? `${e.name}: ${e.message}` : 'exception', name: e && e.name });
+            }
+          });
+
+          if (result.ok) {
+            refreshDbStatusUI();
+            return result;
+          }
+          lastErr = result.error || '保存失敗';
+          // Do not retry on QuotaExceededError; reopen connection & retry once for InvalidStateError / AbortError
+          if (result.name === 'QuotaExceededError') {
+            return { ok: false, error: 'ストレージ容量が不足しています' };
+          }
+          resetIdbConnection();
+          await new Promise((r) => setTimeout(r, 150));
+        }
+        return { ok: false, error: lastErr };
+      })();
+      return trackIdbOp(op);
     }
 
     function idbDeleteBook(id) {
-      return new Promise((resolve) => {
-        if (!idbInstance) return resolve();
-        try {
-          const tx = idbInstance.transaction(STORE_NAME, 'readwrite');
-          tx.objectStore(STORE_NAME).delete(id);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        } catch (e) {
-          resolve();
+      const op = (async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const db = await ensureDB();
+          if (!db) return { ok: false };
+          const ok = await new Promise((resolve) => {
+            try {
+              const tx = db.transaction(STORE_NAME, 'readwrite');
+              tx.objectStore(STORE_NAME).delete(id);
+              tx.oncomplete = () => resolve(true);
+              tx.onerror = () => resolve(false);
+              tx.onabort = () => resolve(false);
+            } catch (e) {
+              resolve(false);
+            }
+          });
+          if (ok) {
+            refreshDbStatusUI();
+            return { ok: true };
+          }
+          resetIdbConnection();
+          await new Promise((r) => setTimeout(r, 150));
         }
-      });
+        return { ok: false };
+      })();
+      return trackIdbOp(op);
     }
 
-    function idbGetAllBooks() {
-      return new Promise((resolve) => {
-        if (!idbInstance) return resolve([]);
-        try {
-          const tx = idbInstance.transaction(STORE_NAME, 'readonly');
-          const req = tx.objectStore(STORE_NAME).getAll();
-          req.onsuccess = () => resolve(req.result || []);
-          req.onerror = () => resolve([]);
-        } catch (e) {
-          resolve([]);
-        }
-      });
+    async function idbGetAllBooks() {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const db = await ensureDB();
+        if (!db) continue;
+        const result = await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const req = tx.objectStore(STORE_NAME).getAll();
+            req.onsuccess = () => resolve({ ok: true, books: req.result || [] });
+            req.onerror = () => resolve({ ok: false, books: [] });
+            tx.onabort = () => resolve({ ok: false, books: [] });
+          } catch (e) {
+            resolve({ ok: false, books: [] });
+          }
+        });
+        if (result.ok) return result;
+        resetIdbConnection();
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      return { ok: false, books: [] };
     }
 
     // ==================== Programmatic Sample Manga & Novel ====================
@@ -2225,8 +2377,12 @@
             addedAt: Date.now()
           };
           state.books.push(book);
-          await idbPutBook(book);
-          showToast(`「${title}」を追加しました`);
+          const saveRes = await idbPutBook(book);
+          if (saveRes && saveRes.ok) {
+            showToast(`「${title}」を追加・保存しました`);
+          } else {
+            showToast(`「${title}」の端末保存に失敗: ${(saveRes && saveRes.error) || '不明なエラー'}`);
+          }
         }
 
         for (const file of otherFiles) {
@@ -2241,7 +2397,9 @@
             }
             const arrayBuffer = await file.arrayBuffer();
             const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+            const numPages = pdf.numPages;
             const cover = await renderPdfPageToDataUrl(pdf, 1, 0.7);
+            try { await pdf.destroy(); } catch (e) {}
             const book = {
               id: `pdf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               title: baseTitle,
@@ -2249,15 +2407,19 @@
               format: 'PDF',
               cover,
               pdfData: arrayBuffer,
-              totalPages: pdf.numPages,
+              totalPages: numPages,
               currentPage: 1,
               bookmarks: [],
               favorite: false,
               addedAt: Date.now()
             };
             state.books.push(book);
-            await idbPutBook(book);
-            showToast(`PDF「${baseTitle}」（全${pdf.numPages}p）を追加しました`);
+            const saveRes = await idbPutBook(book);
+            if (saveRes && saveRes.ok) {
+              showToast(`PDF「${baseTitle}」（全${numPages}p）を追加・保存しました`);
+            } else {
+              showToast(`PDF「${baseTitle}」の端末保存に失敗: ${(saveRes && saveRes.error) || '不明なエラー'}`);
+            }
           } else if (ext === 'zip' || ext === 'cbz') {
             loadingText.textContent = `アーカイブ「${baseTitle}」を展開中...`;
             if (!window.JSZip) {
@@ -2296,8 +2458,12 @@
               addedAt: Date.now()
             };
             state.books.push(book);
-            await idbPutBook(book);
-            showToast(`「${baseTitle}」（全${pages.length}p）を追加しました`);
+            const saveRes = await idbPutBook(book);
+            if (saveRes && saveRes.ok) {
+              showToast(`「${baseTitle}」（全${pages.length}p）を追加・保存しました`);
+            } else {
+              showToast(`「${baseTitle}」の端末保存に失敗: ${(saveRes && saveRes.error) || '不明なエラー'}`);
+            }
           } else if (ext === 'epub') {
             loadingText.textContent = `EPUB「${baseTitle}」を解析中...`;
             if (!window.JSZip) {
@@ -2319,8 +2485,12 @@
               addedAt: Date.now()
             };
             state.books.push(book);
-            await idbPutBook(book);
-            showToast(`EPUB「${book.title}」を追加しました`);
+            const saveRes = await idbPutBook(book);
+            if (saveRes && saveRes.ok) {
+              showToast(`EPUB「${book.title}」を追加・保存しました`);
+            } else {
+              showToast(`EPUB「${book.title}」の端末保存に失敗: ${(saveRes && saveRes.error) || '不明なエラー'}`);
+            }
           } else if (ext === 'txt' || ext === 'md') {
             loadingText.textContent = `テキスト「${baseTitle}」を読み込み中...`;
             const textContent = await file.text();
@@ -2338,8 +2508,12 @@
               addedAt: Date.now()
             };
             state.books.push(book);
-            await idbPutBook(book);
-            showToast(`テキスト本「${baseTitle}」を追加しました`);
+            const saveRes = await idbPutBook(book);
+            if (saveRes && saveRes.ok) {
+              showToast(`テキスト本「${baseTitle}」を追加・保存しました`);
+            } else {
+              showToast(`テキスト本「${baseTitle}」の端末保存に失敗: ${(saveRes && saveRes.error) || '不明なエラー'}`);
+            }
           } else {
             showToast(`未対応のファイル形式です: .${ext}`);
           }
@@ -3627,13 +3801,16 @@
         return rawPath + '/';
       }
 
-      // Reload app in-place via location.reload() only (never touches IndexedDB / KomaReaderDB)
-      function reloadApp() {
+      // Reload app in-place via location.reload() only (flushes pending saves and never deletes IndexedDB)
+      async function reloadApp() {
         if (!navigator.onLine) {
           showToast('オフライン中のため更新できません（保存済みの本はそのまま読めます）');
           return;
         }
-        showToast('最新版へ更新しています...');
+        showToast('データを確定して最新版へ更新しています...');
+        await waitForPendingIdbOps();
+        // Close connection cleanly so iOS Safari does not lock KomaReaderDB across reload
+        resetIdbConnection();
         window.location.reload();
       }
 
@@ -3742,24 +3919,40 @@
       applyTheme(state.theme);
       bindEvents();
 
-      await openDB();
-      const savedBooks = await idbGetAllBooks();
-      if (savedBooks.length > 0) {
-        state.books = savedBooks;
-      } else {
+      // Ask browser/iPadOS to keep KomaReaderDB persistent
+      try {
+        if (navigator.storage && typeof navigator.storage.persist === 'function') {
+          navigator.storage.persist();
+        }
+      } catch (e) {}
+
+      await openDB(3);
+      const dbRes = await idbGetAllBooks();
+      if (dbRes.ok && dbRes.books.length > 0) {
+        state.books = dbRes.books;
+      } else if (dbRes.ok && dbRes.books.length === 0) {
         const samples = buildSampleBooks();
         state.books = samples;
         for (const b of samples) {
           await idbPutBook(b);
         }
+      } else {
+        showToast('データベースの読み込みに失敗しました。もう一度お試しください');
       }
 
+      refreshDbStatusUI();
       renderLibrary();
       if (window.lucide) window.lucide.createIcons();
       if (typeof window.setupOfflineSupport === 'function') {
         window.setupOfflineSupport();
       }
     }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        ensureDB().then(() => refreshDbStatusUI());
+      }
+    });
 
     window.addEventListener('DOMContentLoaded', init);
   </script>
