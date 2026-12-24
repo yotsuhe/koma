@@ -6,6 +6,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="KOMA Reader" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <title>KOMA — iPad 漫画・電子書籍リーダー</title>
 
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -425,12 +428,15 @@
         </div>
 
         <!-- Actions -->
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button id="btn-theme-cycle" title="テーマ切替" class="p-2 rounded-xl hover:bg-white/10 transition" aria-label="テーマ切替">
             <i data-lucide="sun-moon" class="w-5 h-5"></i>
           </button>
           <button id="btn-ipad-guide" title="iPadでアプリ化する方法" class="p-2 rounded-xl hover:bg-white/10 transition" aria-label="iPadアプリ化ガイド">
             <i data-lucide="tablet" class="w-5 h-5"></i>
+          </button>
+          <button id="btn-lib-settings" title="設定" class="p-2 rounded-xl hover:bg-white/10 transition" aria-label="設定">
+            <i data-lucide="settings" class="w-5 h-5"></i>
           </button>
           <button id="btn-add-file" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium shadow-sm transition cursor-pointer">
             <i data-lucide="plus" class="w-4 h-4"></i>
@@ -440,6 +446,38 @@
         </div>
       </div>
     </header>
+
+    <!-- Library Settings Popover -->
+    <div id="lib-settings-popover" class="hidden fixed top-16 right-4 z-50 w-72 rounded-2xl bg-[#1b1d23] text-gray-100 border border-white/15 shadow-2xl p-4 space-y-4">
+      <div class="flex items-center justify-between">
+        <span class="text-sm font-semibold">設定</span>
+        <button id="btn-close-lib-settings" type="button" class="p-1 rounded-lg hover:bg-white/10" aria-label="閉じる">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Theme -->
+      <div>
+        <p class="text-xs opacity-65 mb-2">テーマ</p>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" data-set-theme="dark" class="theme-opt px-2 py-1.5 rounded-lg text-xs font-medium bg-[#111215] text-white border border-white/20">ダーク</button>
+          <button type="button" data-set-theme="sepia" class="theme-opt px-2 py-1.5 rounded-lg text-xs font-medium bg-[#f4ecd8] text-[#3d3224] border border-black/10">セピア</button>
+          <button type="button" data-set-theme="light" class="theme-opt px-2 py-1.5 rounded-lg text-xs font-medium bg-[#f8f7f4] text-[#1c1917] border border-black/10">ライト</button>
+        </div>
+      </div>
+
+      <!-- App Update / Force Reload -->
+      <div class="pt-3 border-t border-white/10 space-y-2">
+        <p class="text-xs opacity-65">アプリ更新（キャッシュ対策）</p>
+        <button type="button" data-force-reload="1" class="w-full px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition flex items-center justify-center gap-2">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          <span>アプリを最新版に更新（強制リロード）</span>
+        </button>
+        <p class="text-[11px] opacity-60 leading-relaxed">
+          iPadのキャッシュを回避して最新バージョンを再読み込みします。本棚のデータやしおりは消えません。
+        </p>
+      </div>
+    </div>
 
     <!-- Main Library Content -->
     <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6" id="library-dropzone">
@@ -685,6 +723,15 @@
           <p class="text-[11px] opacity-60">見開き時に1ページ目を単独表示</p>
         </div>
         <input id="chk-cover-single" type="checkbox" checked class="w-4 h-4 accent-indigo-500 rounded cursor-pointer" />
+      </div>
+
+      <!-- App Update / Force Reload -->
+      <div class="pt-3 border-t border-white/10 space-y-1.5">
+        <button type="button" data-force-reload="1" class="w-full px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition flex items-center justify-center gap-1.5">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span>アプリを最新版に更新（強制リロード）</span>
+        </button>
+        <p class="text-[10px] opacity-60">キャッシュを無視して最新版を再読込（本・しおりは保持）</p>
       </div>
 
       <!-- Tap Zone Guide -->
@@ -3536,6 +3583,57 @@
         renderCurrentPages();
       });
 
+      // Library Settings Popover & Force Reload (iPad cache busting)
+      const libSettingsPop = document.getElementById('lib-settings-popover');
+      const btnLibSettings = document.getElementById('btn-lib-settings');
+      if (btnLibSettings && libSettingsPop) {
+        btnLibSettings.addEventListener('click', (e) => {
+          e.stopPropagation();
+          libSettingsPop.classList.toggle('hidden');
+        });
+        document.getElementById('btn-close-lib-settings').addEventListener('click', () => {
+          libSettingsPop.classList.add('hidden');
+        });
+        document.addEventListener('click', (e) => {
+          if (!libSettingsPop.classList.contains('hidden') &&
+              !libSettingsPop.contains(e.target) &&
+              !btnLibSettings.contains(e.target)) {
+            libSettingsPop.classList.add('hidden');
+          }
+        });
+      }
+
+      async function forceReloadApp() {
+        showToast('最新版を取得しています...');
+        try {
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.unregister()));
+          }
+        } catch (e) {}
+        try {
+          if (window.caches && typeof window.caches.keys === 'function') {
+            const keys = await window.caches.keys();
+            await Promise.all(keys.map((k) => window.caches.delete(k)));
+          }
+        } catch (e) {}
+
+        const url = new URL(window.location.href);
+        url.searchParams.set('_koma_reload', String(Date.now()));
+        try {
+          await fetch(url.toString(), { cache: 'reload', credentials: 'same-origin' });
+        } catch (e) {}
+        window.location.replace(url.toString());
+      }
+
+      document.querySelectorAll('[data-force-reload]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (libSettingsPop) libSettingsPop.classList.add('hidden');
+          settingsPop.classList.add('hidden');
+          forceReloadApp();
+        });
+      });
+
       // Keyboard shortcuts
       window.addEventListener('keydown', (e) => {
         if (!state.activeBook) return;
@@ -3572,6 +3670,17 @@
 
       renderLibrary();
       if (window.lucide) window.lucide.createIcons();
+
+      // Clean up cache-busting query param after force reload and show confirmation
+      try {
+        const currentUrl = new URL(window.location.href);
+        if (currentUrl.searchParams.has('_koma_reload')) {
+          currentUrl.searchParams.delete('_koma_reload');
+          const cleanUrl = currentUrl.pathname + (currentUrl.search || '') + (currentUrl.hash || '');
+          window.history.replaceState(null, '', cleanUrl);
+          showToast('アプリを最新版に更新しました');
+        }
+      } catch (e) {}
     }
 
     window.addEventListener('DOMContentLoaded', init);
