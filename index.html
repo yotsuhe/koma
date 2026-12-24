@@ -920,6 +920,11 @@
           <i data-lucide="folder-open" class="w-4 h-4 text-indigo-400"></i>
           <span>シリーズ内の本を見る</span>
         </button>
+        <button id="btn-series-action-cover" type="button" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-white/10 transition flex items-center gap-3 text-left">
+          <i data-lucide="image-plus" class="w-4 h-4 text-emerald-400"></i>
+          <span>シリーズの表紙画像を変更</span>
+        </button>
+        <input id="series-cover-input" type="file" accept="image/*" class="hidden" />
         <button id="btn-series-action-fav" type="button" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-white/10 transition flex items-center gap-3 text-left">
           <i data-lucide="star" class="w-4 h-4 text-amber-400"></i>
           <span id="btn-series-fav-label">すべてお気に入りに追加</span>
@@ -1916,13 +1921,14 @@
             const latestRead = Math.max(...books.map((b) => b.lastReadAt || b.addedAt || 0));
             const newestAdded = Math.max(...books.map((b) => b.addedAt || 0));
             const oldestAdded = Math.min(...books.map((b) => b.addedAt || 0));
+            const customSeriesCover = books.find((b) => b.seriesCover)?.seriesCover;
             items.push({
               type: 'series',
               key: `series:${sName}`,
               seriesName: sName,
               title: sName,
               books: ordered,
-              cover: ordered[0].cover,
+              cover: customSeriesCover || ordered[0].cover,
               lastReadAt: latestRead,
               addedAt: newestAdded,
               oldestAddedAt: oldestAdded,
@@ -2666,6 +2672,53 @@
       });
     }
 
+    // Resize & compress cover images (handles large iPad photos/screenshots cleanly and prevents IDB bloat)
+    async function compressCoverImage(fileOrDataUrl, maxW = 640, maxH = 960, quality = 0.86) {
+      const renderToJpeg = (src, w, h) => {
+        const scale = Math.min(1, maxW / w, maxH / h);
+        const outW = Math.max(1, Math.round(w * scale));
+        const outH = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#111215';
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.drawImage(src, 0, 0, outW, outH);
+        return canvas.toDataURL('image/jpeg', quality);
+      };
+
+      if (typeof fileOrDataUrl !== 'string' && typeof window.createImageBitmap === 'function') {
+        try {
+          const bitmap = await window.createImageBitmap(fileOrDataUrl);
+          try {
+            return renderToJpeg(bitmap, bitmap.width, bitmap.height);
+          } finally {
+            bitmap.close();
+          }
+        } catch (e) {
+          // Fall through to Image element decoder
+        }
+      }
+
+      const objectUrl = typeof fileOrDataUrl === 'string' ? fileOrDataUrl : URL.createObjectURL(fileOrDataUrl);
+      const shouldRevoke = typeof fileOrDataUrl !== 'string';
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = objectUrl;
+        });
+        return renderToJpeg(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+      } catch (e) {
+        if (typeof fileOrDataUrl === 'string') return fileOrDataUrl;
+        return await readFileAsDataURL(fileOrDataUrl);
+      } finally {
+        if (shouldRevoke) URL.revokeObjectURL(objectUrl);
+      }
+    }
+
     function cropWhiteMargins(srcCanvas) {
       const w = srcCanvas.width;
       const h = srcCanvas.height;
@@ -3282,7 +3335,8 @@
         );
         if (!books.length) return;
         state.actionMenuSeriesKey = seriesKey;
-        document.getElementById('series-modal-cover').src = books[0].cover;
+        const customSeriesCover = books.find((b) => b.seriesCover)?.seriesCover;
+        document.getElementById('series-modal-cover').src = customSeriesCover || books[0].cover;
         document.getElementById('series-modal-title').textContent = seriesKey;
         document.getElementById('series-modal-count').textContent = `全${books.length}冊`;
         document.getElementById('series-rename-input').value = seriesKey;
@@ -3342,6 +3396,41 @@
         closeSeriesModal();
         renderLibrary();
         showToast(`シリーズ名を「${newName}」に変更しました`);
+      });
+
+      const seriesCoverInput = document.getElementById('series-cover-input');
+      document.getElementById('btn-series-action-cover').addEventListener('click', () => {
+        seriesCoverInput.value = '';
+        seriesCoverInput.click();
+      });
+      seriesCoverInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        const key = state.actionMenuSeriesKey;
+        seriesCoverInput.value = '';
+        if (!file || !key) return;
+        try {
+          showToast('シリーズの表紙画像を処理中...');
+          const compressed = await compressCoverImage(file);
+          const targets = sortBooksInsideSeries(
+            state.books.filter((b) => getBookSeriesName(b) === key),
+            'vol_asc'
+          );
+          if (!targets.length) return;
+          targets.forEach((b) => { delete b.seriesCover; });
+          targets[0].seriesCover = compressed;
+          document.getElementById('series-modal-cover').src = compressed;
+          renderLibrary();
+          const results = await Promise.all(targets.map((b) => idbPutBook(b)));
+          const failed = results.find((r) => r && !r.ok);
+          if (failed) {
+            showToast(`シリーズ表紙の保存に失敗: ${failed.error || 'エラー'}`);
+          } else {
+            closeSeriesModal();
+            showToast(`「${key}」の表紙を更新しました`);
+          }
+        } catch (err) {
+          showToast('表紙画像の読み込みに失敗しました');
+        }
       });
 
       document.getElementById('btn-series-action-fav').addEventListener('click', async () => {
@@ -3500,7 +3589,20 @@
         if (window.lucide) window.lucide.createIcons();
       };
 
+      const btnSaveEdit = document.getElementById('btn-save-edit');
+      const btnUsePageCover = document.getElementById('btn-use-page-cover');
+      let editCoverBusy = false;
+
+      const setEditCoverBusy = (busy, label = '保存する') => {
+        editCoverBusy = busy;
+        btnSaveEdit.disabled = busy;
+        btnSaveEdit.textContent = label;
+        btnSaveEdit.classList.toggle('opacity-50', busy);
+        btnSaveEdit.classList.toggle('cursor-not-allowed', busy);
+      };
+
       const closeEditModal = () => {
+        if (editCoverBusy) return;
         state.editingBookId = null;
         state.editingCoverDataUrl = null;
         editCoverInput.value = '';
@@ -3513,46 +3615,68 @@
         if (e.target === editModal) closeEditModal();
       });
 
-      document.getElementById('btn-pick-cover-file').addEventListener('click', () => editCoverInput.click());
+      document.getElementById('btn-pick-cover-file').addEventListener('click', () => {
+        editCoverInput.value = '';
+        editCoverInput.click();
+      });
       editCoverInput.addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
+        editCoverInput.value = '';
         if (!file) return;
+        setEditCoverBusy(true, '画像処理中...');
         try {
-          const dataUrl = await readFileAsDataURL(file);
+          const dataUrl = await compressCoverImage(file);
           state.editingCoverDataUrl = dataUrl;
           document.getElementById('edit-cover-preview').src = dataUrl;
+          showToast('表紙プレビューを更新しました（「保存する」で確定）');
         } catch (err) {
           showToast('画像の読み込みに失敗しました');
+        } finally {
+          setEditCoverBusy(false, '保存する');
         }
       });
 
-      document.getElementById('btn-use-page-cover').addEventListener('click', async () => {
+      btnUsePageCover.addEventListener('click', async () => {
         const book = state.books.find((b) => b.id === state.editingBookId);
         if (!book) return;
         const pNum = Math.max(1, Math.min(book.totalPages || 1, Number(document.getElementById('edit-cover-page-num').value) || 1));
+        setEditCoverBusy(true, 'ページ取得中...');
+        let tempPdf = null;
         try {
           let coverUrl = '';
           if (book.format === 'PDF' && book.pdfData && window.pdfjsLib) {
-            const pdf = await window.pdfjsLib.getDocument({ data: book.pdfData.slice(0) }).promise;
-            coverUrl = await renderPdfPageToDataUrl(pdf, pNum, 0.8, false);
+            tempPdf = await window.pdfjsLib.getDocument({ data: book.pdfData.slice(0) }).promise;
+            const rawUrl = await renderPdfPageToDataUrl(tempPdf, pNum, 0.8, false);
+            coverUrl = await compressCoverImage(rawUrl);
           } else if (book.pages && book.pages[pNum - 1]) {
-            coverUrl = book.pages[pNum - 1];
+            coverUrl = await compressCoverImage(book.pages[pNum - 1]);
           }
           if (coverUrl) {
             state.editingCoverDataUrl = coverUrl;
             document.getElementById('edit-cover-preview').src = coverUrl;
-            showToast(`${pNum}ページ目をプレビューに設定しました`);
+            showToast(`${pNum}ページ目をプレビューに設定しました（「保存する」で確定）`);
+          } else {
+            showToast('指定ページを取得できませんでした');
           }
         } catch (err) {
           showToast('ページの取得に失敗しました');
+        } finally {
+          if (tempPdf) {
+            try { await tempPdf.destroy(); } catch (e) {}
+          }
+          setEditCoverBusy(false, '保存する');
         }
       });
 
-      document.getElementById('btn-save-edit').addEventListener('click', async () => {
+      btnSaveEdit.addEventListener('click', async () => {
+        if (editCoverBusy) return;
         const book = state.books.find((b) => b.id === state.editingBookId);
         if (!book) return;
+
+        const prevCover = book.cover;
         const newTitle = document.getElementById('edit-book-title').value.trim();
         if (newTitle) book.title = newTitle;
+        const coverChanged = !!(state.editingCoverDataUrl && state.editingCoverDataUrl !== prevCover);
         if (state.editingCoverDataUrl) book.cover = state.editingCoverDataUrl;
 
         const noSeries = document.getElementById('edit-book-no-series').checked;
@@ -3575,10 +3699,41 @@
           delete book.volumeNumber;
         }
 
-        await idbPutBook(book);
+        // If the front volume's cover was explicitly edited, reflect it on the stacked series card too
+        const extraSaves = [];
+        if (coverChanged) {
+          const sName = getBookSeriesName(book);
+          if (sName) {
+            const seriesBooks = sortBooksInsideSeries(
+              state.books.filter((b) => getBookSeriesName(b) === sName),
+              'vol_asc'
+            );
+            if (seriesBooks.length > 0 && seriesBooks[0].id === book.id) {
+              seriesBooks.forEach((b) => {
+                if (b.seriesCover) {
+                  delete b.seriesCover;
+                  if (b.id !== book.id) extraSaves.push(b);
+                }
+              });
+            }
+          }
+        }
+
+        setEditCoverBusy(true, '保存中...');
+        renderLibrary();
+        const saveRes = await idbPutBook(book);
+        if (extraSaves.length > 0) {
+          await Promise.all(extraSaves.map((b) => idbPutBook(b)));
+        }
+        setEditCoverBusy(false, '保存する');
+
+        if (saveRes && !saveRes.ok) {
+          showToast(`保存に失敗しました: ${saveRes.error || 'エラー'}`);
+          return;
+        }
         renderLibrary();
         closeEditModal();
-        showToast('本の情報を更新しました');
+        showToast('本の情報を保存しました');
       });
 
       // Delete modal
