@@ -680,6 +680,7 @@
             <div class="flex flex-wrap items-center gap-1.5">
               <button id="btn-toggle-direction" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition font-medium">右綴じ (漫画)</button>
               <button id="btn-toggle-spread" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition font-medium">1ページ</button>
+              <button id="btn-toggle-split" class="px-2.5 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white transition font-medium" title="見開き1枚画像を縦画面で半分（1ページ）ずつ表示">見開き分割: 縦自動</button>
               <button id="btn-toggle-page-theme" class="px-2.5 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white transition font-medium" title="本ページにもダーク／セピアを適用">ページ色調: ON</button>
               <button id="btn-toggle-autocrop" class="px-2.5 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white transition font-medium" title="PDFの白い余白を自動で切り落として文字を大きく表示">余白カット: ON</button>
             </div>
@@ -985,10 +986,14 @@
       activePages: [], // array of { type: 'url'|'pdf', url?, pageNum? }
       activePdfDoc: null,
       pdfCache: new Map(),
+      splitCache: new Map(),
       currentPage: 1,
+      currentHalf: 0,           // 0 = first half (right in RTL / left in LTR), 1 = second half
+      currentPageIsSplit: false,
       totalPages: 1,
-      direction: 'rtl', // 'rtl' (manga) | 'ltr'
-      spread: false,    // 1-page or 2-page spread
+      direction: 'rtl',         // 'rtl' (manga) | 'ltr'
+      spread: false,            // 1-page or 2-page spread
+      splitSpreadMode: 'auto',  // 'auto' (portrait only) | 'always' | 'off'
       coverSingle: true,
       zoom: 1,
       hudVisible: true,
@@ -1022,6 +1027,9 @@
           if (typeof prefs.autoCrop === 'boolean') state.autoCrop = prefs.autoCrop;
           if (prefs.direction) state.direction = prefs.direction;
           if (typeof prefs.spread === 'boolean') state.spread = prefs.spread;
+          if (prefs.splitSpreadMode && ['auto', 'always', 'off'].includes(prefs.splitSpreadMode)) {
+            state.splitSpreadMode = prefs.splitSpreadMode;
+          }
           if (typeof prefs.coverSingle === 'boolean') state.coverSingle = prefs.coverSingle;
           if (prefs.writingMode) state.writingMode = prefs.writingMode;
           if (prefs.fontFamily) state.fontFamily = prefs.fontFamily;
@@ -1044,6 +1052,7 @@
           autoCrop: state.autoCrop,
           direction: state.direction,
           spread: state.spread,
+          splitSpreadMode: state.splitSpreadMode,
           coverSingle: state.coverSingle,
           writingMode: state.writingMode,
           fontFamily: state.fontFamily,
@@ -2887,7 +2896,10 @@
       state.activePdfDoc = null;
       state.pdfReflowMode = false;
       state.pdfCache.clear();
+      state.splitCache.clear();
       state.currentPage = Math.max(1, Math.min(book.currentPage || 1, book.totalPages || 1));
+      state.currentHalf = 0;
+      state.currentPageIsSplit = false;
       state.totalPages = book.totalPages || 1;
       state.zoom = 1;
       state.hudVisible = true;
@@ -2934,12 +2946,117 @@
       state.activeBook = null;
       state.activePdfDoc = null;
       state.pdfCache.clear();
+      state.splitCache.clear();
+      state.currentHalf = 0;
+      state.currentPageIsSplit = false;
       document.getElementById('reader-view').classList.add('hidden');
       document.getElementById('library-view').classList.remove('hidden');
       renderLibrary();
     }
 
-    // ==================== Visual Page Rendering ====================
+    // ==================== Visual Page Rendering & Portrait Spread Splitting ====================
+    function isPortraitViewport() {
+      return window.innerHeight > window.innerWidth;
+    }
+
+    function isSplitActiveNow() {
+      if (state.splitSpreadMode === 'always') return true;
+      if (state.splitSpreadMode === 'auto') return isPortraitViewport();
+      return false;
+    }
+
+    function sliceCanvasHalf(srcCanvas, side, doAutoCrop = false) {
+      const w = srcCanvas.width;
+      const h = srcCanvas.height;
+      const mid = Math.floor(w / 2);
+      const sx = side === 'left' ? 0 : mid;
+      const sw = side === 'left' ? mid : (w - mid);
+      const halfCanvas = document.createElement('canvas');
+      halfCanvas.width = sw;
+      halfCanvas.height = h;
+      halfCanvas.getContext('2d').drawImage(srcCanvas, sx, 0, sw, h, 0, 0, sw, h);
+      const finalCanvas = doAutoCrop ? cropWhiteMargins(halfCanvas) : halfCanvas;
+      return finalCanvas.toDataURL('image/jpeg', 0.92);
+    }
+
+    function loadHtmlImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    }
+
+    async function getSplitPageInfo(pageNum) {
+      const book = state.activeBook;
+      if (!book) return null;
+      const cacheKey = `${pageNum}_${state.autoCrop ? 'crop' : 'full'}`;
+      if (state.splitCache.has(cacheKey)) return state.splitCache.get(cacheKey);
+
+      const WIDE_RATIO = 1.12;
+
+      if (book.format === 'PDF' && state.activePdfDoc) {
+        const page = await state.activePdfDoc.getPage(pageNum);
+        const renderScale = Math.min(2.5, Math.max(2.0, window.devicePixelRatio || 2.0));
+        const viewport = page.getViewport({ scale: renderScale });
+        const isWide = viewport.width > viewport.height * WIDE_RATIO;
+
+        if (!isWide) {
+          const fullUrl = await getPageImageSrc(pageNum);
+          const info = { isWide: false, fullUrl };
+          state.splitCache.set(cacheKey, info);
+          return info;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        // Split down exact center BEFORE per-half white-margin crop so the center gutter never drifts
+        const leftUrl = sliceCanvasHalf(canvas, 'left', state.autoCrop);
+        const rightUrl = sliceCanvasHalf(canvas, 'right', state.autoCrop);
+        const fullCanvas = state.autoCrop ? cropWhiteMargins(canvas) : canvas;
+        const fullUrl = fullCanvas.toDataURL('image/png');
+        state.pdfCache.set(cacheKey, fullUrl);
+
+        const info = { isWide: true, leftUrl, rightUrl, fullUrl };
+        state.splitCache.set(cacheKey, info);
+        return info;
+      }
+
+      const rawSrc = (book.pages && book.pages[pageNum - 1]) || '';
+      if (!rawSrc) return null;
+
+      try {
+        const img = await loadHtmlImage(rawSrc);
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        const isWide = w > h * WIDE_RATIO;
+
+        if (!isWide) {
+          const info = { isWide: false, fullUrl: rawSrc };
+          state.splitCache.set(cacheKey, info);
+          return info;
+        }
+
+        const fullCanvas = document.createElement('canvas');
+        fullCanvas.width = w;
+        fullCanvas.height = h;
+        fullCanvas.getContext('2d').drawImage(img, 0, 0);
+
+        const leftUrl = sliceCanvasHalf(fullCanvas, 'left', false);
+        const rightUrl = sliceCanvasHalf(fullCanvas, 'right', false);
+        const info = { isWide: true, leftUrl, rightUrl, fullUrl: rawSrc };
+        state.splitCache.set(cacheKey, info);
+        return info;
+      } catch (e) {
+        return { isWide: false, fullUrl: rawSrc };
+      }
+    }
+
     async function getPageImageSrc(pageNum) {
       const book = state.activeBook;
       if (!book) return '';
@@ -2963,13 +3080,66 @@
       return [p, p + 1];
     }
 
+    let renderSeq = 0;
     async function renderCurrentPages() {
+      const mySeq = ++renderSeq;
       const container = document.getElementById('pages-container');
-      const pages = getPagesToDisplay();
-
       container.innerHTML = `<div class="text-xs opacity-60">読み込み中...</div>`;
 
+      // Portrait / forced half-page split for 2-page spread screenshots
+      if (isSplitActiveNow()) {
+        const info = await getSplitPageInfo(state.currentPage);
+        if (mySeq !== renderSeq) return;
+        if (info && info.isWide) {
+          state.currentPageIsSplit = true;
+          const side = state.direction === 'rtl'
+            ? (state.currentHalf === 0 ? 'right' : 'left')
+            : (state.currentHalf === 0 ? 'left' : 'right');
+          const src = side === 'right' ? info.rightUrl : info.leftUrl;
+          const sideLabel = side === 'right' ? '右' : '左';
+
+          container.innerHTML = '';
+          const img = document.createElement('img');
+          img.src = src;
+          img.className = 'manga-page-img';
+          img.dataset.splitSide = side;
+          img.style.transform = `scale(${state.zoom})`;
+          img.style.transformOrigin = 'center center';
+          img.style.maxWidth = '100%';
+          container.appendChild(img);
+
+          const pageLabel = `${state.currentPage} (${sideLabel}) / ${state.totalPages}`;
+          document.getElementById('page-counter').textContent = pageLabel;
+          document.getElementById('mini-page-pill').textContent = pageLabel;
+
+          const slider = document.getElementById('page-slider');
+          slider.max = state.totalPages;
+          slider.value = state.currentPage;
+
+          if (state.activeBook) {
+            state.activeBook.currentPage = state.currentPage;
+            idbPutBook(state.activeBook);
+          }
+          updateBookmarkUI();
+          return;
+        }
+      }
+
+      state.currentPageIsSplit = false;
+      state.currentHalf = 0;
+
+      // Avoid pairing an already-wide 2-page spread screenshot with a second image in spread mode
+      let pages = getPagesToDisplay();
+      if (pages.length === 2) {
+        const firstInfo = await getSplitPageInfo(pages[0]);
+        if (mySeq !== renderSeq) return;
+        if (firstInfo && firstInfo.isWide) {
+          pages = [pages[0]];
+        }
+      }
+
       const srcs = await Promise.all(pages.map((num) => getPageImageSrc(num)));
+      if (mySeq !== renderSeq) return;
       // In RTL (Japanese manga), the first page of a spread goes on the RIGHT, second page on the LEFT
       const ordered = state.direction === 'rtl' && srcs.length === 2
         ? [srcs[1], srcs[0]]
@@ -3005,34 +3175,48 @@
       updateBookmarkUI();
     }
 
-    function stepPage(delta) {
+    async function stepPage(delta) {
       if (!state.activeBook || state.activeBook.category === 'text') return;
+
+      // Handle half-page navigation within a split 2-page spread image
+      if (delta > 0 && state.currentPageIsSplit && state.currentHalf === 0) {
+        state.currentHalf = 1;
+        await renderCurrentPages();
+        return;
+      }
+      if (delta < 0 && state.currentPageIsSplit && state.currentHalf === 1) {
+        state.currentHalf = 0;
+        await renderCurrentPages();
+        return;
+      }
+
+      const useTwoPageStep = state.spread && !isSplitActiveNow() && !state.currentPageIsSplit;
       let next = state.currentPage;
       if (delta > 0) {
-        if (state.spread) {
-          if (state.coverSingle && state.currentPage === 1) {
-            next = 2;
-          } else {
-            next = state.currentPage + 2;
-          }
+        if (useTwoPageStep) {
+          next = (state.coverSingle && state.currentPage === 1) ? 2 : state.currentPage + 2;
         } else {
           next = state.currentPage + 1;
         }
       } else {
-        if (state.spread) {
-          if (state.coverSingle && state.currentPage === 2) {
-            next = 1;
-          } else {
-            next = state.currentPage - 2;
-          }
+        if (useTwoPageStep) {
+          next = (state.coverSingle && state.currentPage === 2) ? 1 : state.currentPage - 2;
         } else {
           next = state.currentPage - 1;
         }
       }
+
       next = Math.max(1, Math.min(state.totalPages, next));
       if (next !== state.currentPage) {
         state.currentPage = next;
-        renderCurrentPages();
+        if (delta < 0 && isSplitActiveNow()) {
+          // Stepping backward onto a wide spread lands on its second half (left half in RTL)
+          const prevInfo = await getSplitPageInfo(next);
+          state.currentHalf = (prevInfo && prevInfo.isWide) ? 1 : 0;
+        } else {
+          state.currentHalf = 0;
+        }
+        await renderCurrentPages();
       } else {
         showToast(delta > 0 ? '最後のページです' : '最初のページです');
       }
@@ -3041,6 +3225,7 @@
     function updateVisualControlsUI() {
       const dirBtn = document.getElementById('btn-toggle-direction');
       const spreadBtn = document.getElementById('btn-toggle-spread');
+      const splitBtn = document.getElementById('btn-toggle-split');
       const slider = document.getElementById('page-slider');
       const zoomBtn = document.getElementById('btn-zoom-reset');
       const coverChk = document.getElementById('chk-cover-single');
@@ -3049,6 +3234,19 @@
       spreadBtn.textContent = state.spread ? '見開き (2p)' : '1ページ';
       zoomBtn.textContent = `${Math.round(state.zoom * 100)}%`;
       coverChk.checked = state.coverSingle;
+
+      if (splitBtn) {
+        const labelMap = {
+          auto: '見開き分割: 縦自動',
+          always: '見開き分割: 常時ON',
+          off: '見開き分割: OFF'
+        };
+        splitBtn.textContent = labelMap[state.splitSpreadMode] || labelMap.auto;
+        splitBtn.className = state.splitSpreadMode === 'off'
+          ? 'px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition font-medium'
+          : 'px-2.5 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-white transition font-medium';
+      }
+
       const cropBtn = document.getElementById('btn-toggle-autocrop');
       if (cropBtn) {
         cropBtn.textContent = state.autoCrop ? '余白カット: ON' : '余白カット: OFF';
@@ -3183,6 +3381,7 @@
         listBody.querySelectorAll('.bm-jump').forEach((btn) => {
           btn.addEventListener('click', () => {
             state.currentPage = Number(btn.dataset.bmPage);
+            state.currentHalf = 0;
             renderCurrentPages();
             document.getElementById('bookmarks-popover').classList.add('hidden');
           });
@@ -3800,11 +3999,13 @@
       });
       document.getElementById('page-slider').addEventListener('input', (e) => {
         state.currentPage = Number(e.target.value);
+        state.currentHalf = 0;
         renderCurrentPages();
       });
 
       document.getElementById('btn-toggle-direction').addEventListener('click', () => {
         state.direction = state.direction === 'rtl' ? 'ltr' : 'rtl';
+        state.currentHalf = 0;
         savePrefs();
         updateVisualControlsUI();
         renderCurrentPages();
@@ -3818,6 +4019,40 @@
         renderCurrentPages();
         showToast(state.spread ? '見開き（2ページ）表示' : '1ページ表示');
       });
+
+      document.getElementById('btn-toggle-split').addEventListener('click', () => {
+        const order = ['auto', 'always', 'off'];
+        state.splitSpreadMode = order[(order.indexOf(state.splitSpreadMode) + 1) % order.length];
+        state.currentHalf = 0;
+        savePrefs();
+        updateVisualControlsUI();
+        renderCurrentPages();
+        const msgMap = {
+          auto: '見開き分割: 縦画面で自動（横画面は見開き表示）',
+          always: '見開き分割: 常に半分（1ページ）ずつ表示',
+          off: '見開き分割: OFF（元画像のまま表示）'
+        };
+        showToast(msgMap[state.splitSpreadMode]);
+      });
+
+      // Automatically switch between half-page (portrait) and full spread (landscape) when iPad rotates
+      let lastPortraitState = isPortraitViewport();
+      let resizeSplitTimer = null;
+      const handleOrientationOrResize = () => {
+        clearTimeout(resizeSplitTimer);
+        resizeSplitTimer = setTimeout(() => {
+          const nowPortrait = isPortraitViewport();
+          if (nowPortrait !== lastPortraitState) {
+            lastPortraitState = nowPortrait;
+            if (state.activeBook && state.activeBook.category !== 'text' && state.splitSpreadMode === 'auto') {
+              state.currentHalf = 0;
+              renderCurrentPages();
+            }
+          }
+        }, 120);
+      };
+      window.addEventListener('resize', handleOrientationOrResize);
+      window.addEventListener('orientationchange', handleOrientationOrResize);
 
       document.getElementById('btn-zoom-in').addEventListener('click', () => {
         state.zoom = Math.min(2.5, +(state.zoom + 0.25).toFixed(2));
@@ -3952,6 +4187,7 @@
       // Auto-Crop toggle for PDFs (trims white margins to enlarge original typography)
       document.getElementById('btn-toggle-autocrop').addEventListener('click', () => {
         state.autoCrop = !state.autoCrop;
+        state.splitCache.clear();
         savePrefs();
         updateVisualControlsUI();
         renderCurrentPages();
